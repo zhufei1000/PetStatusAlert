@@ -1,5 +1,11 @@
 # PetStatusAlert
 
+## 1.8.2
+
+- Update Retail support to 12.1.7 (Interface 120107) and keep Forever 1.60.1 (Interface 16001) supported.
+- Use the current Retail specialization and talent APIs. Read pet actions using the Retail return order and keep legacy pet action layouts available for Forever.
+- Check aura secrecy before reading Defensive Stance on Retail and use readable stance cast events while aura access is restricted.
+
 ## 1.8.1
 
 - Fix pet stance alerts (Passive, Defensive, and Aggressive) going silent on Retail and Forever. The client returns the pet action flags as numeric `1`/`0` rather than Lua booleans, so the previous read left the active stance unreadable. Stance parsing now accepts both the Retail and Classic tuple layouts and both boolean and numeric flags.

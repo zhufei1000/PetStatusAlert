@@ -18,6 +18,7 @@ local SPELL_BERSERKER_STANCE = 386196
 
 local PET_STATUS_ORDER = PSA.PET_STATUS_ORDER
 local IsAccessible = PSA.IsAccessibleValue
+local GetPlayerSpecId = PSA.GetPlayerSpecId
 local stanceAuraWanted = true
 
 -------------------------------------------------
@@ -45,23 +46,6 @@ local function ExtendLocalization()
             uiLocales.ruRU.SUPPORT = "Поддерживается: Охотник, Чернокнижник, Рыцарь смерти «Нечестивости», Маг «Льда» с элементалем воды, Воин «Оружие», Воин «Неистовство»"
         end
     end
-end
-
-local function GetPlayerSpecId()
-    if type(PSA.GetPlayerSpecId) == "function" then
-        return PSA.GetPlayerSpecId()
-    end
-
-    if type(GetSpecialization) ~= "function" or type(GetSpecializationInfo) ~= "function" then
-        return 0
-    end
-
-    local specIndex = GetSpecialization()
-    if not specIndex or specIndex <= 0 then
-        return 0
-    end
-
-    return tonumber(select(1, GetSpecializationInfo(specIndex))) or 0
 end
 
 local function IsWarrior()
@@ -165,46 +149,9 @@ local function IsReadableTable(value)
     return IsAccessible(value) and type(value) == "table" and (not canaccesstable or canaccesstable(value))
 end
 
-local function ReadAuraPresence(ok, aura)
-    if not ok or not IsAccessible(aura) then return end
-    if not aura then return false end
-    if not IsReadableTable(aura) then return end
-    local instanceID = aura.auraInstanceID
-    return true, IsAccessible(instanceID) and type(instanceID) == "number" and instanceID or nil
-end
-
-local function GetAuraSpellPresence(spellID)
-    -- 现代客户端：spellID 查询即可给出确定结果，直接返回，不再执行后续全表扫描。
-    if C_UnitAuras and type(C_UnitAuras.GetPlayerAuraBySpellID) == "function" then
-        return ReadAuraPresence(pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID))
-    end
-
-    if AuraUtil and type(AuraUtil.FindAuraBySpellID) == "function" then
-        return ReadAuraPresence(pcall(AuraUtil.FindAuraBySpellID, spellID, "player", "HELPFUL"))
-    end
-
-    -- 旧客户端兜底：逐条扫描玩家光环。
-    if C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function" then
-        for index = 1, 40 do
-            local ok, auraData = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
-            if not ok or not IsAccessible(auraData) then return end
-            if not auraData then break end
-            if not IsReadableTable(auraData) then return end
-            local id = auraData.spellId
-            if not IsAccessible(id) then return end
-            if id == nil then id = auraData.spellID end
-            if not IsAccessible(id) then return end
-            if tonumber(id) == spellID then return ReadAuraPresence(true, auraData) end
-        end
-    end
-
-    return false
-end
-
 ------------------------------------------------
 -- Combat-safe stance tracking
--- 12.0+ 战斗中/首领战/M+/PvP 时光环对插件保密。C_Secrets.ShouldSpellAuraBeSecret
--- 为 true 时不能查询光环，只能用玩家自身施法事件（不受保密限制）维护缓存状态。
+-- When aura reads are restricted, only accessible player stance casts update the cache.
 ------------------------------------------------
 
 -- 姿态是会话状态，不写入 SavedVariables：重登后沿用上一次会话的旧值
@@ -217,31 +164,25 @@ local function SetDefensiveStanceActive(active)
 end
 
 local function CanReadDefensiveStanceAura()
-    local secrets = _G.C_Secrets
-    if type(secrets) == "table" and type(secrets.ShouldSpellAuraBeSecret) == "function" then
-        local ok, isSecret = pcall(secrets.ShouldSpellAuraBeSecret, SPELL_DEFENSIVE_STANCE)
-        if ok and IsAccessible(isSecret) and isSecret ~= nil then
-            return isSecret ~= true
-        end
-        if type(InCombatLockdown) == "function" then
-            return InCombatLockdown() ~= true
-        end
-        return false
-    end
-
-    -- 12.0 之前没有光环保密机制，任何时候都可读。
-    return true
+    return not C_Secrets.ShouldSpellAuraBeSecret(SPELL_DEFENSIVE_STANCE)
 end
 
 local function SyncDefensiveStanceFromAura()
     stanceAuraKnown, stanceInstanceID = false, nil
-    if not CanReadDefensiveStanceAura() then
-        return
+    if not CanReadDefensiveStanceAura() then return end
+
+    local aura = C_UnitAuras.GetPlayerAuraBySpellID(SPELL_DEFENSIVE_STANCE)
+    if not IsAccessible(aura) then return end
+    if aura then
+        if not IsReadableTable(aura) then return end
+        local instanceID = aura.auraInstanceID
+        if IsAccessible(instanceID) and type(instanceID) == "number" then
+            stanceInstanceID = instanceID
+        end
     end
-    local active, instanceID = GetAuraSpellPresence(SPELL_DEFENSIVE_STANCE)
-    if active == nil then return end
-    stanceAuraKnown, stanceInstanceID = true, instanceID
-    SetDefensiveStanceActive(active)
+
+    stanceAuraKnown = true
+    SetDefensiveStanceActive(aura ~= nil)
     return true
 end
 
@@ -413,10 +354,7 @@ if IsWarrior() then
 
     warriorEventFrame:SetScript("OnEvent", function(_, event, unit, _, spellID)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
-            if unit and unit ~= "player" then
-                return
-            end
-            if not IsAccessible(spellID) then return end
+            if not IsAccessible(unit) or unit ~= "player" or not IsAccessible(spellID) then return end
             if spellID == SPELL_DEFENSIVE_STANCE
                 or spellID == SPELL_BATTLE_STANCE
                 or spellID == SPELL_BERSERKER_STANCE then

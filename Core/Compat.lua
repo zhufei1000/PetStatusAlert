@@ -116,16 +116,11 @@ function PSA.GetPlayerSpecId()
     if isForever then
         return 0
     end
-    local getSpec = GetSpecialization or (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization)
-    local getInfo = GetSpecializationInfo or (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo)
-    if type(getSpec) ~= "function" or type(getInfo) ~= "function" then
-        return 0
-    end
-    local index = getSpec()
+    local index = C_SpecializationInfo.GetSpecialization()
     if not index or index <= 0 then
         return 0
     end
-    return tonumber((getInfo(index))) or 0
+    return C_SpecializationInfo.GetSpecializationInfo(index) or 0
 end
 
 local foreverPetSpells = {

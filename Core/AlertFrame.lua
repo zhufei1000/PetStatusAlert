@@ -110,27 +110,14 @@ local function GetSpellTextureByID(spellID)
         return cached
     end
 
-    local tex
-    if C_Spell and type(C_Spell.GetSpellTexture) == "function" then
-        local ok, result = pcall(C_Spell.GetSpellTexture, spellID)
-        if ok and result and result ~= 0 then
-            tex = result
-        end
-    end
-
-    if not tex and type(GetSpellTexture) == "function" then
-        local ok, result = pcall(GetSpellTexture, spellID)
-        if ok and result and result ~= 0 then
-            tex = result
-        end
-    end
+    local tex = C_Spell.GetSpellTexture(spellID)
 
     -- 登录初期法术数据可能尚未就绪；失败结果不缓存，后续显示会重试，
     -- 避免一次失败造成图标永久空白直到 /reload。
-    if tex then
+    if tex and tex ~= 0 then
         SPELL_TEXTURE_CACHE[spellID] = tex
+        return tex
     end
-    return tex
 end
 
 local function ResolveWarlockSummonSpellID()

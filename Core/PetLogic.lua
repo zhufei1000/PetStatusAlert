@@ -9,6 +9,7 @@ local InitDB = PSA.InitDB
 local HideStatus = PSA.HideStatus
 local ShowStatus = PSA.ShowStatus
 local GetPlayerSpecId = PSA.GetPlayerSpecId
+local isForever = PSA.IsForeverClient()
 
 local SPEC_HUNTER_MARKSMANSHIP = 254
 local SPEC_DEATHKNIGHT_UNHOLY = 252
@@ -79,7 +80,7 @@ local function IsKnownPlayerSpell(spellID)
         end
     end
 
-    if type(IsPlayerSpell) == "function" then
+    if isForever and type(IsPlayerSpell) == "function" then
         local known = IsPlayerSpell(spellID)
         if PSA.IsAccessibleValue(known) and known ~= nil then
             if known then knownSpellCache[spellID] = true end
@@ -87,7 +88,7 @@ local function IsKnownPlayerSpell(spellID)
         end
     end
 
-    if type(IsSpellKnown) == "function" then
+    if isForever and type(IsSpellKnown) == "function" then
         local known = IsSpellKnown(spellID)
         if PSA.IsAccessibleValue(known) and known ~= nil then
             if known then knownSpellCache[spellID] = true end
@@ -98,208 +99,43 @@ local function IsKnownPlayerSpell(spellID)
     return false
 end
 
-local function TraitValueMatches(value, matchIDs)
-    value = tonumber(value)
-    return value ~= nil and matchIDs[value] == true
+local function TraitEntryMatches(configID, entryID, talentID)
+    if entryID == talentID then return true end
+    local entry = C_Traits.GetEntryInfo(configID, entryID)
+    local definitionID = entry and entry.definitionID
+    if not definitionID then return false end
+    if definitionID == talentID then return true end
+    local definition = C_Traits.GetDefinitionInfo(definitionID)
+    return definition and definition.spellID == talentID
 end
 
-local function TraitRecordMatches(record, matchIDs)
-    if type(record) == "number" then
-        return TraitValueMatches(record, matchIDs)
-    end
-
-    if type(record) ~= "table" then
-        return false
-    end
-
-    if TraitValueMatches(record.ID, matchIDs)
-        or TraitValueMatches(record.id, matchIDs)
-        or TraitValueMatches(record.nodeID, matchIDs)
-        or TraitValueMatches(record.entryID, matchIDs)
-        or TraitValueMatches(record.definitionID, matchIDs)
-    then
+local function ActiveTalentNodeMatches(configID, node, talentID)
+    if not node or node.currentRank <= 0 then return false end
+    if node.ID == talentID then return true end
+    if node.activeEntry and TraitEntryMatches(configID, node.activeEntry.entryID, talentID) then
         return true
     end
+    for _, entryID in ipairs(node.entryIDsWithCommittedRanks) do
+        if TraitEntryMatches(configID, entryID, talentID) then return true end
+    end
+    -- A ranked single-entry node can have no active entry. Never guess between choices.
+    return #node.entryIDs == 1 and TraitEntryMatches(configID, node.entryIDs[1], talentID)
+end
 
-    local definitionID = tonumber(record.definitionID)
-    if definitionID and C_Traits and type(C_Traits.GetDefinitionInfo) == "function" then
-        local okDefinition, definitionInfo = pcall(C_Traits.GetDefinitionInfo, definitionID)
-        if okDefinition and type(definitionInfo) == "table" then
-            if TraitValueMatches(definitionInfo.ID, matchIDs)
-                or TraitValueMatches(definitionInfo.id, matchIDs)
-                or TraitValueMatches(definitionInfo.definitionID, matchIDs)
-                or TraitValueMatches(definitionInfo.spellID, matchIDs)
-            then
-                return true
-            end
+local function IsTalentActive(talentID, specID)
+    -- The selected saved config can be available before the active one during login.
+    local configID = C_ClassTalents.GetActiveConfigID()
+        or (specID and C_ClassTalents.GetLastSelectedSavedConfigID(specID))
+    if not configID then return false end
+    local config = C_Traits.GetConfigInfo(configID)
+    if not config then return false end
+
+    for _, treeID in ipairs(config.treeIDs) do
+        for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+            local node = C_Traits.GetNodeInfo(configID, nodeID)
+            if ActiveTalentNodeMatches(configID, node, talentID) then return true end
         end
     end
-
-    return false
-end
-
-local function GetTraitEntryInfo(configID, entryID)
-    if not C_Traits or type(C_Traits.GetEntryInfo) ~= "function" then
-        return nil
-    end
-
-    local okEntry, entryInfo = pcall(C_Traits.GetEntryInfo, configID, entryID)
-    if okEntry and entryInfo then
-        return entryInfo
-    end
-
-    okEntry, entryInfo = pcall(C_Traits.GetEntryInfo, entryID)
-    if okEntry and entryInfo then
-        return entryInfo
-    end
-
-    return nil
-end
-
-local function ActiveTraitEntryMatches(configID, entry, matchIDs)
-    if TraitRecordMatches(entry, matchIDs) then
-        return true
-    end
-
-    local entryID
-    if type(entry) == "number" then
-        entryID = entry
-    elseif type(entry) == "table" then
-        entryID = entry.entryID or entry.ID or entry.id
-    end
-
-    if not entryID then
-        return false
-    end
-
-    if TraitValueMatches(entryID, matchIDs) then
-        return true
-    end
-
-    return TraitRecordMatches(GetTraitEntryInfo(configID, entryID), matchIDs)
-end
-
-local function ActiveTalentNodeMatches(configID, nodeInfo, matchIDs)
-    if type(nodeInfo) ~= "table" then
-        return false
-    end
-
-    local currentRank = tonumber(nodeInfo.currentRank or nodeInfo.ranksPurchased or nodeInfo.activeRank) or 0
-    if currentRank <= 0 then
-        return false
-    end
-
-    if TraitRecordMatches(nodeInfo, matchIDs) then
-        return true
-    end
-
-    if nodeInfo.activeEntry ~= nil and ActiveTraitEntryMatches(configID, nodeInfo.activeEntry, matchIDs) then
-        return true
-    end
-
-    if nodeInfo.activeEntryID ~= nil and ActiveTraitEntryMatches(configID, nodeInfo.activeEntryID, matchIDs) then
-        return true
-    end
-
-    if type(nodeInfo.entryIDsWithCommittedRanks) == "table" then
-        for _, entryID in pairs(nodeInfo.entryIDsWithCommittedRanks) do
-            if ActiveTraitEntryMatches(configID, entryID, matchIDs) then
-                return true
-            end
-        end
-    end
-
-    -- Some clients only expose entryIDs for a ranked node. Only use this fallback
-    -- when there is a single entry, so choice nodes do not false-positive.
-    if type(nodeInfo.entryIDs) == "table" and #nodeInfo.entryIDs == 1 then
-        return ActiveTraitEntryMatches(configID, nodeInfo.entryIDs[1], matchIDs)
-    end
-
-    return false
-end
-
-local function GetActiveTalentConfigID(specId)
-    if not C_ClassTalents then
-        return nil
-    end
-
-    if type(C_ClassTalents.GetActiveConfigID) == "function" then
-        local okConfigID, configID = pcall(C_ClassTalents.GetActiveConfigID)
-        if okConfigID and configID then
-            return configID
-        end
-    end
-
-    -- Fallback for clients/login timing where active config is not ready yet.
-    if specId and type(C_ClassTalents.GetLastSelectedSavedConfigID) == "function" then
-        local okSavedConfigID, savedConfigID = pcall(C_ClassTalents.GetLastSelectedSavedConfigID, specId)
-        if okSavedConfigID and savedConfigID then
-            return savedConfigID
-        end
-    end
-
-    return nil
-end
-
-local function AddTreeID(treeIDs, seen, treeID)
-    treeID = tonumber(treeID)
-    if treeID and not seen[treeID] then
-        seen[treeID] = true
-        treeIDs[#treeIDs + 1] = treeID
-    end
-end
-
-local function GetConfigTreeIDs(configID)
-    local treeIDs = {}
-    local seen = {}
-
-    local okConfigInfo, configInfo = pcall(C_Traits.GetConfigInfo, configID)
-    if not okConfigInfo or type(configInfo) ~= "table" then
-        return treeIDs
-    end
-
-    -- Retail returns treeIDs (array). Older/test clients may expose treeID.
-    if type(configInfo.treeIDs) == "table" then
-        for _, treeID in pairs(configInfo.treeIDs) do
-            AddTreeID(treeIDs, seen, treeID)
-        end
-    end
-
-    AddTreeID(treeIDs, seen, configInfo.treeID)
-
-    return treeIDs
-end
-
-local function IsTalentActiveByAnyKnownID(matchIDs, specId)
-    if not C_ClassTalents then
-        return false
-    end
-    if not C_Traits or type(C_Traits.GetConfigInfo) ~= "function" or type(C_Traits.GetTreeNodes) ~= "function" or type(C_Traits.GetNodeInfo) ~= "function" then
-        return false
-    end
-
-    local configID = GetActiveTalentConfigID(specId)
-    if not configID then
-        return false
-    end
-
-    local treeIDs = GetConfigTreeIDs(configID)
-    if #treeIDs <= 0 then
-        return false
-    end
-
-    for _, treeID in pairs(treeIDs) do
-        local okNodes, nodeIDs = pcall(C_Traits.GetTreeNodes, treeID)
-        if okNodes and type(nodeIDs) == "table" then
-            for _, nodeID in pairs(nodeIDs) do
-                local okNode, nodeInfo = pcall(C_Traits.GetNodeInfo, configID, nodeID)
-                if okNode and ActiveTalentNodeMatches(configID, nodeInfo, matchIDs) then
-                    return true
-                end
-            end
-        end
-    end
-
     return false
 end
 
@@ -324,7 +160,7 @@ local function IsWarlockGrimoireOfSacrificeActive(specId)
         return grimoireOfSacrificeCache.value
     end
 
-    local active = IsTalentActiveByAnyKnownID({ [talentID] = true }, specId)
+    local active = IsTalentActive(talentID, specId)
 
     grimoireOfSacrificeCache.specId = specId
     grimoireOfSacrificeCache.value = active and true or false
@@ -368,7 +204,7 @@ local function SupportsPetStatusPrompt()
     elseif classFile == "MAGE" then
         local summonID = PSA.GetClassOption("mageSummonID")
         supports = specId == SPEC_MAGE_FROST and (not PSA.GetClassOption("mageRequireSummon")
-            or IsKnownPlayerSpell(summonID) or IsTalentActiveByAnyKnownID({ [summonID] = true }, specId))
+            or IsKnownPlayerSpell(summonID) or IsTalentActive(summonID, specId))
     elseif classFile == "DEATHKNIGHT" then
         supports = specId == SPEC_DEATHKNIGHT_UNHOLY
     end
@@ -466,39 +302,20 @@ local function GetPetModeActionMaps()
     return petModeTokenMap, petModeLocalizedNameMap
 end
 
--- GetPetActionInfo returns name, texture, isToken, isActive, autoCastAllowed,
--- autoCastEnabled, spellID, checksRange, inRange on Retail (Blizzard's own
--- Blizzard_ActionBar/Shared/PetActionBar.lua reads exactly that order), while
--- the Classic-era clients return the same prefix shifted by a subtext name.
--- The client does not guarantee Lua booleans: Retail reports isToken/isActive
--- as 1/0, so a type check for "boolean" put the active flag nowhere and every
--- stance alert stayed silent. The texture string is the only reliable layout
--- marker: the Classic layout puts it third (after subtext), Retail second.
-local function IsActiveFlag(value)
-    return value == true or value == 1
-end
-
 local function ReadPetActionSlot(index)
-    local name, second, third, fourth, fifth = GetPetActionInfo(index)
-    local isToken, isActive
-    if type(second) == "boolean" then
-        -- Oldest: name, isToken, isActive
-        isToken, isActive = second, third
-    elseif type(third) == "string" then
-        -- Classic: name, subtext, texture, isToken, isActive
-        isToken, isActive = fourth, fifth
-    else
-        -- Retail: name, texture, isToken, isActive, autoCastAllowed, ...
-        -- isToken is 1/false/nil here; the texture string is the layout marker.
-        isToken, isActive = third, fourth
+    -- Retail 12.1.7 returns name, texture, isToken, isActive, and autocast data.
+    local name, second, third, active, fifth = GetPetActionInfo(index)
+    if isForever then
+        -- Keep compatibility with the legacy Forever return layouts.
+        if type(second) == "boolean" then
+            active = third
+        elseif type(third) == "string" then
+            active = fifth
+        end
     end
-
-    -- Secret values cannot be indexed or compared. Drop only the unreadable
-    -- field; one secret must not turn the whole stance into "unknown".
-    if not PSA.IsAccessibleValue(name) then name = nil end
-    if not PSA.IsAccessibleValue(isToken) then isToken = nil end
-    if not PSA.IsAccessibleValue(isActive) then isActive = nil end
-    return name, isToken, isActive
+    if not PSA.IsAccessibleValue(name) or type(name) ~= "string" then return end
+    local isActive = PSA.IsAccessibleValue(active) and (active == true or active == 1)
+    return name, isActive
 end
 
 local function PickPetMode()
@@ -507,14 +324,14 @@ local function PickPetMode()
     local pendingMode, pendingCount
 
     for i = 1, slotCount do
-        local name, _, isActive = ReadPetActionSlot(i)
+        local name, isActive = ReadPetActionSlot(i)
         if name ~= nil then
             local mode = tokenMap[name]
             if mode == nil then
                 mode = localizedMap[name]
             end
             if mode ~= nil then
-                if IsActiveFlag(isActive) then
+                if isActive then
                     return mode
                 end
                 pendingCount = (pendingCount or 0) + 1
@@ -537,14 +354,6 @@ end
 local function GetPetMode()
     if petModeValid then
         return petModeValue
-    end
-
-    if not UnitExists("pet") then
-        -- The caller already checked UnitExists; do not cache this nil. A pet
-        -- that appears without its UNIT_PET event reaching us would otherwise
-        -- stay invisible until the next cache invalidation.
-        petModeValid, petModeValue = false, nil
-        return nil
     end
 
     if type(GetPetActionInfo) ~= "function" then

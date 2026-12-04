@@ -99,8 +99,8 @@ English, Simplified Chinese, Traditional Chinese, and Russian. Russian translati
 
 ## Compatibility
 
-- WoW Retail: Interface 120105 / 120100 (12.1.5 / 12.1.0)
-- WoW: Forever: Interface 16001
+- WoW Retail: 12.1.7 (Interface 120107)
+- WoW: Forever: 1.60.1 (Interface 16001)
 - No required dependencies; QFXAddonManager is optional
 - SavedVariables: `PetStatusAlertDB`
 
@@ -207,7 +207,7 @@ English, Simplified Chinese, Traditional Chinese, and Russian. Russian translati
 
 ## 兼容性
 
-- 正式服：Interface 120105 / 120100（12.1.5 / 12.1.0）
-- 无限服：Interface 16001
+- 正式服 12.1.7（Interface 120107）
+- 无限服 1.60.1（Interface 16001）
 - 无必需依赖；QFXAddonManager 为可选
 - 存档变量：`PetStatusAlertDB`

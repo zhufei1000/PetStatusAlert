@@ -1,7 +1,9 @@
-# PetStatusAlert 1.8.1
+# PetStatusAlert 1.8.2
 Alerts for supported pet classes and Warrior stance mistakes. Pet alerts cover Hunter, Warlock, Unholy DK, and Frost Mage Water Elemental states (Passive, Defensive, Dead, or Missing) with optional combat TTS. Arms and Fury Warriors are warned while Defensive Stance is active. Supports EN/zhCN/zhTW/RU and Warlock Grimoire of Sacrifice.
 
-Forever (Interface 16001): pet alerts use learned summon abilities rather than specializations. Passive and Defensive trigger alerts by default. Aggressive is off by default and can be enabled in the class settings. Missing and dead pet alerts remain available. Mage alerts require the Water Elemental summon ability.
+Supports Retail 12.1.7 (Interface 120107) and WoW: Forever 1.60.1 (Interface 16001).
+
+On Forever, pet alerts use learned summon abilities. Passive and Defensive trigger alerts by default. Aggressive is off by default and can be enabled in the class settings. Missing and dead pet alerts remain available. Mage alerts require the Water Elemental summon ability.
 
 On both clients, the missing-pet alert waits two seconds after you dismount to give your pet time to return. Entering combat checks immediately. Death and pet mode alerts do not wait.
 

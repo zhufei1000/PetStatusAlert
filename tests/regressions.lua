@@ -107,6 +107,7 @@ UIParent = Object()
 STANDARD_TEXT_FONT = "font"
 GetLocale = function() return "enUS" end
 UnitClass = function() return "Hunter", "HUNTER" end
+C_SpecializationInfo = {GetSpecialization = function() return 0 end}
 local texture, textureCalls = nil, 0
 C_Spell = {GetSpellTexture = function() textureCalls = textureCalls + 1; return texture end}
 local psa = {}
@@ -1320,7 +1321,7 @@ Test("Forever ammo warns below 100 after every combat and only updates outside c
     assert(not alert:IsShown() and not next(pending))
     FlushTimers()
 
-    GetBuildInfo = function() return "12.1.5", "70783", "", 120105 end
+    GetBuildInfo = function() return "12.1.7", "71263", "", 120107 end
     local retail = LoadLanguageSession({language = "enUS"})
     assert(not retail.GetForeverAmmo and not retail.addonFrame.events.UNIT_INVENTORY_CHANGED)
     GetBuildInfo, UnitUsesAmmo, C_PaperDollInfo, Enum, C_Item = nil, nil, nil, nil, nil
@@ -1906,7 +1907,7 @@ Test("Forever Hunter checks Growl by location and Cower against the real Growl s
         Flush()
         Expect()
 
-        Mock("GetBuildInfo", function() return "12.1.5", "70783", "", 120105 end)
+        Mock("GetBuildInfo", function() return "12.1.7", "71263", "", 120107 end)
         local retail = LoadLanguageSession({language = "zhCN"})
         assert(not retail.RefreshPetAutocast and not retail.addonFrame.events.GROUP_ROSTER_UPDATE)
     end)

@@ -18,13 +18,14 @@ local function Session(config)
         return 1
     end
     env.GetBuildInfo = function()
-        return config.forever and "1.60.1" or "12.1.5", "70790", "Nov 5 2026",
-            config.forever and 16001 or 120105, "", "Release"
+        if config.forever then return "1.60.1", "71139", "", 16001 end
+        return "12.1.7", "71263", "", 120107
     end
     env.GetLocale = function() return config.locale or "enUS" end
-    env.GetSpecialization = SpecQuery
-    env.GetSpecializationInfo = function() SpecQuery(); return config.spec or 253 end
-    env.C_SpecializationInfo = {GetSpecialization = SpecQuery, GetSpecializationInfo = env.GetSpecializationInfo}
+    env.C_SpecializationInfo = {
+        GetSpecialization = SpecQuery,
+        GetSpecializationInfo = function() SpecQuery(); return config.spec or 253 end,
+    }
     env.UnitClass = function() return config.class or "HUNTER", config.class or "HUNTER" end
     env.UnitExists = function() return config.pet == true end
     env.UnitCreatureFamily = function() return config.familyName, config.familyID end
@@ -62,17 +63,36 @@ local function Session(config)
     env.PET_MODE_AGGRESSIVE = "Localized Aggressive"
     env.PET_MODE_ASSIST = "Localized Assist"
     env.issecretvalue = function(value) return config.secret ~= nil and value == config.secret end
-    env.C_ClassTalents = {GetActiveConfigID = function()
-        counters.traits = counters.traits + 1
-        return config.traitID and 1
-    end}
+    env.C_ClassTalents = {
+        GetActiveConfigID = function()
+            counters.traits = counters.traits + 1
+            return config.traitID and 1
+        end,
+        GetLastSelectedSavedConfigID = function() end,
+    }
     env.C_Traits = {
         GetConfigInfo = function() return {treeIDs = {1}} end,
-        GetTreeNodes = function() return {1} end,
-        GetNodeInfo = function()
-            return {currentRank = config.traitRank or 1, activeEntry = {definitionID = config.traitID}}
+        GetTreeNodes = function() return {100} end,
+        GetNodeInfo = function(_, nodeID)
+            local rank = config.traitRank or 1
+            return {
+                ID = nodeID,
+                currentRank = rank,
+                entryIDs = {200, 201},
+                entryIDsWithCommittedRanks = rank > 0 and {200} or {},
+                activeEntry = rank > 0 and {entryID = 200, rank = rank} or nil,
+            }
+        end,
+        GetEntryInfo = function(configID, entryID)
+            assert(configID == 1 and entryID ~= nil)
+            if entryID == 200 then return {definitionID = config.traitID} end
+        end,
+        GetDefinitionInfo = function(definitionID)
+            assert(definitionID == config.traitID)
+            return {spellID = config.traitSpell}
         end,
     }
+    env.C_Secrets = {ShouldSpellAuraBeSecret = function() return false end}
     env.C_UnitAuras = {GetPlayerAuraBySpellID = function()
         counters.aura = counters.aura + 1
         return config.stance and {auraInstanceID = config.stanceInstanceID} or nil
@@ -232,15 +252,15 @@ end)
 Test("Retail pet action order reads the stance flag, not the autocast flag", function()
     -- autoCastAllowed is always false for a stance button; a positional read that
     -- lands on it used to make every stance inactive and silent.
-    local passive = Session({forever = true, pet = true, known = {[883] = true}, mode = "PET_MODE_PASSIVE"})
+    local passive = Session({pet = true, mode = "PET_MODE_PASSIVE"})
     assert(passive.Refresh() == "PASSIVE")
-    local defensive = Session({forever = true, pet = true, known = {[883] = true}, mode = "PET_MODE_DEFENSIVE"})
+    local defensive = Session({pet = true, mode = "PET_MODE_DEFENSIVE"})
     assert(defensive.Refresh() == "DEFENSIVE")
 end)
 Test("Retail numeric token and active flags mark the selected stance", function()
     -- Retail returns isToken/isActive as 1/0 rather than booleans. A type check
     -- for "boolean" left all three stance buttons unreadable and every stance
-    -- alert silent. Only the texture string identifies the layout reliably.
+    -- alert silent.
     local function Stance(activeSlot)
         local session = Session({pet = true})
         session.env.GetPetActionInfo = function(slot)
@@ -578,7 +598,7 @@ Test("Forever Warlocks expose one Sayaad option and recognize both localized nam
 end)
 
 Test("Mage summon requirement uses default, custom talent, and opt-out", function()
-    local config = {class = "MAGE", spec = 64, traitID = 131313}
+    local config = {class = "MAGE", spec = 64, traitID = 98765, traitSpell = 131313}
     local session = Session(config)
     assert(session.GetClassOption("mageRequireSummon") and session.GetClassOption("mageSummonID") == 31687)
     assert(not session.Refresh())
@@ -613,7 +633,6 @@ Test("Retail Arms and Fury stance alerts remain enabled, Protection remains excl
 end)
 Test("Retail supports namespaced specialization APIs when globals are absent", function()
     local session = Session({spec = 252, class = "DEATHKNIGHT"})
-    session.env.GetSpecialization, session.env.GetSpecializationInfo = false, false
     assert(session.Refresh() == "NO_PET")
 end)
 
@@ -680,7 +699,11 @@ Test("Retail Warrior reads stance only for relevant aura changes and can still t
     restricted = true
     assert(session.Event("UNIT_AURA", "player", {isFullUpdate = true}) == 0)
     local castFrame = assert(session.frames[2])
-    castFrame.scripts.OnEvent(castFrame, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 386208)
+    config.secret = {}
+    castFrame.scripts.OnEvent(castFrame, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", config.secret)
+    castFrame.scripts.OnEvent(castFrame, "UNIT_SPELLCAST_SUCCEEDED", config.secret, "cast", 386208)
+    assert(session.FlushEvents() == 0 and not session.currentStatusKey)
+    castFrame.scripts.OnEvent(castFrame, "UNIT_SPELLCAST_SUCCEEDED", "player", config.secret, 386208)
     assert(session.FlushEvents() == 1 and session.currentStatusKey == "WARRIOR_DEFENSIVE_STANCE")
     assert(session.counters.aura == reads + 2)
     restricted = false

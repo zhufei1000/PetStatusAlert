@@ -136,8 +136,7 @@ local function LocaleText(enUS, zhCN, zhTW, ruRU)
 end
 
 local function GetAddonVersion()
-    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
-    return (getMeta and getMeta(ADDON_NAME, "Version")) or "?"
+    return (C_AddOns and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")) or "?"
 end
 
 local function GetNativeProxyDescription()
