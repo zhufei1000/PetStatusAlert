@@ -910,6 +910,7 @@ Test("stance glow defaults on and an updated opt-out survives reload", function(
     session.ShowStatus("PASSIVE")
     local glowFrame = next(activeGlows)
     assert(glowFrame and session.GetAlertGlowEnabled())
+    assert(session.GetAlertGlowStyle() == "reload" and glowFrame.psaAnimation.style == "reload")
     session.ShowStatus("DEFENSIVE")
     assert(activeGlows[glowFrame])
     session.ShowStatus("NO_PET")
@@ -925,11 +926,50 @@ Test("stance glow defaults on and an updated opt-out survives reload", function(
     assert(not reloaded.GetAlertGlowEnabled() and not next(activeGlows))
 end)
 
+Test("floating follows every frame and speed changes preserve the current phase", function()
+    local session = LoadLanguageSession({language = "enUS"})
+    local anchor, content = session.addonFrame, session.alertText.parent
+    assert(session.GetAlertFloatEnabled() and not anchor.scripts.OnUpdate)
+    for _, fps in ipairs({30, 60, 144}) do
+        session.ShowStatus("PASSIVE")
+        local x = content.point[4]
+        for frame = 1, fps * 2 do
+            anchor.scripts.OnUpdate(anchor, 1 / fps)
+            local expected = 8 * math.sin(2 * math.pi * frame / fps / 1.5)
+            assert(content.point[4] == x and math.abs(content.point[5] - expected) < 1e-8)
+        end
+        session.HideStatus()
+        assert(content.point[5] == 0 and not anchor.scripts.OnUpdate)
+    end
+    session.ShowStatus("PASSIVE")
+    session.RefreshCombatTTSReminder = function() error("floating must not restart speech") end
+    anchor.scripts.OnUpdate(anchor, 0.25)
+    local y = content.point[5]
+    session.SetAlertFloatSpeed(2)
+    assert(content.point[5] == y)
+    anchor.scripts.OnUpdate(anchor, 1 / 120)
+    assert(math.abs(content.point[5] - 8 * math.sin(2 * math.pi * (0.25 + 2 / 120) / 1.5)) < 1e-8)
+    session.SetAlertFloatEnabled(false)
+    assert(content.point[5] == 0 and not anchor.scripts.OnUpdate and anchor:IsShown())
+    session.SetAlertFloatAmplitude(12)
+    assert(not anchor.scripts.OnUpdate and session.GetAlertFloatSpeed() == 2)
+    session.SetAlertFloatEnabled(true)
+    anchor.scripts.OnUpdate(anchor, 1.5 / 8)
+    assert(math.abs(content.point[5] - 12) < 1e-8)
+    session.SetAlertFloatAmplitude(0)
+    assert(content.point[5] == 0 and not anchor.scripts.OnUpdate)
+    session.SetAlertFloatEnabled(false)
+    session.SetAlertFloatEnabled(true)
+    assert(session.GetAlertFloatAmplitude() == 0 and not anchor.scripts.OnUpdate)
+    session.HideStatus()
+end)
+
 Test("embedded glow selection works in all four locales and recovers unknown styles", function()
     local first = {zhCN="金焰环绕", zhTW="金焰環繞", enUS="Golden Orbit", ruRU="Золотая орбита"}
     for locale, golden in pairs(first) do
         local saved = {language=locale, alertGlowStyle="missing", alertGlowFPS=18, alertGlowSpeed=1.5}
         local session = LoadLanguageSession(saved)
+        assert(session.UI.ANIMATION_FLOAT_ENABLE and session.UI.ANIMATION_FLOAT_ENABLE_HINT)
         local choices = session.GetAlertGlowStyles()
         assert(session.GetAlertGlowStyle() == "reload" and choices[1].label == golden)
         assert(saved.alertGlowFPS == 18 and session.GetAlertGlowSpeed() == 1.5)
@@ -965,7 +1005,11 @@ Test("native presets update the preview and supply icons, persist and reuse laye
         assert(FindButton(page, session.UI.STOP_PREVIEW) and session.IsDisplayPreviewActive())
         local picker = assert(FindButton(page, session.UI.GLOW_STYLE_RELOAD))
         local main = assert(next(activeGlows))
-        session.SetAlertFloatAmplitude(0)
+        local floatCheck = assert(FindText(page, session.UI.ANIMATION_FLOAT_ENABLE)).point[2]
+        assert(floatCheck:GetChecked() and session.addonFrame.scripts.OnUpdate)
+        floatCheck:SetChecked(false)
+        floatCheck.scripts.OnClick(floatCheck)
+        assert(not session.GetAlertFloatEnabled() and session.IsDisplayPreviewActive() and activeGlows[main])
         session.SetAmmoAlert("LOW_BULLETS", 9, 123)
         local count, layers = 0, {}
         for owner, group in pairs(activeGlows) do
@@ -1034,9 +1078,18 @@ Test("native presets update the preview and supply icons, persist and reuse laye
         assert(not session.IsDisplayPreviewActive())
         for _, tab in ipairs(manager.tabs) do
             if tab.key == "animation" then
-                local foundChoice = false
+                local foundChoice, foundFloat = false, false
                 tab.build({NewSection = function() return {
-                    ButtonRow = noop, Check = noop, ValueSlider = noop,
+                    ButtonRow = noop, ValueSlider = noop,
+                    Check = function(_, label, get, set)
+                        if label == session.UI.ANIMATION_FLOAT_ENABLE then
+                            assert(not get())
+                            set(true)
+                            assert(get() and not session.addonFrame.scripts.OnUpdate)
+                            set(false)
+                            foundFloat = true
+                        end
+                    end,
                     Dropdown = function(_, label, get, set, items)
                         assert(label == session.UI.ANIMATION_GLOW_STYLE and get() == "eclipse")
                         assert(#items == 6 and items[3].text == session.UI.GLOW_STYLE_PRISM)
@@ -1044,9 +1097,13 @@ Test("native presets update the preview and supply icons, persist and reuse laye
                         foundChoice = true
                     end,
                 } end, AddSection = noop})
-                assert(foundChoice)
+                assert(foundChoice and foundFloat)
                 local reloaded = LoadLanguageSession(PetStatusAlertDB)
                 assert(reloaded.GetAlertGlowStyle() == "prism" and reloaded.GetAlertGlowSpeed() == 2)
+                reloaded.PreviewDisplay()
+                assert(not reloaded.GetAlertFloatEnabled() and not reloaded.addonFrame.scripts.OnUpdate)
+                assert(reloaded.GetAlertFloatAmplitude() == 8 and reloaded.GetAlertFloatSpeed() == 1)
+                reloaded.StopSettingsPreview()
                 return
             end
         end

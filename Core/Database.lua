@@ -1,7 +1,6 @@
 -------------------------------------------------
 -- PetStatusAlert
 -- Hunter / Warlock / Unholy DK / Frost Mage pet status prompt + Warrior stance alerts
--- Version: 1.6.0
 -------------------------------------------------
 
 local ADDON_NAME, PSA = ...
@@ -95,6 +94,9 @@ local function InitDB(force)
     elseif PetStatusAlertDB.alertFontSize > 72 then
         PetStatusAlertDB.alertFontSize = 72
     end
+
+    -- 浮动开关独立于幅度和速度，保留已有设置（包括幅度为 0）。
+    PetStatusAlertDB.alertFloatEnabled = PetStatusAlertDB.alertFloatEnabled ~= false
 
     -- 提示文字上下浮动动画幅度：默认沿用旧版本固定数值 8。
     PetStatusAlertDB.alertFloatAmplitude = tonumber(PetStatusAlertDB.alertFloatAmplitude) or DEFAULT_ALERT_FLOAT_AMPLITUDE

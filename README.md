@@ -1,4 +1,4 @@
-# PetStatusAlert 1.8.2
+# PetStatusAlert 1.9.0
 Alerts for supported pet classes and Warrior stance mistakes. Pet alerts cover Hunter, Warlock, Unholy DK, and Frost Mage Water Elemental states (Passive, Defensive, Dead, or Missing) with optional combat TTS. Arms and Fury Warriors are warned while Defensive Stance is active. Supports EN/zhCN/zhTW/RU and Warlock Grimoire of Sacrifice.
 
 Supports Retail 12.1.7 (Interface 120107) and WoW: Forever 1.60.1 (Interface 16001).
@@ -11,7 +11,9 @@ On both clients, the missing-pet alert waits two seconds after you dismount to g
 
 Open `/psa` or the settings button in QFXAddonManager. Choose **Retail** or **Forever** above the navigation. **Pet Alerts** groups the supported classes with display and voice settings. The other client tab shows read-only defaults for its classes and features.
 
-Open **Animation → Animation style** to preview Golden Orbit, Frost Pulse, Prism, Fire & Ice, Amethyst, or Jade Tide. Your selection applies to all glowing alert icons and is saved in PetStatusAlertDB. The six animations are bundled and run without QFXAddonManager. Native flipbooks replace the pixel glow refresh slider. Glow speed and vertical motion remain adjustable.
+Open **Animation → Animation style** to preview Golden Orbit (default), Frost Pulse, Prism, Fire & Ice, Amethyst, or Jade Tide. Your selection applies to all glowing alert icons and is saved in PetStatusAlertDB. The six animations are bundled and run without QFXAddonManager.
+
+Under **Animation → Vertical motion**, toggle floating independently of the icon border. The motion follows the game frame rate. Turning it off keeps your speed and amplitude settings. An amplitude of zero keeps alerts still.
 
 Each reminder uses its own switch or threshold. Per-alert choices, custom text, colors, and the ammo threshold are preserved; former master switch values are ignored.
 

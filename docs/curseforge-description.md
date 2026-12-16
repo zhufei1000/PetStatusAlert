@@ -66,8 +66,8 @@ Arms and Fury Warriors are warned while Defensive Stance is active. The tracker 
 - Spell icons for missing/dead pets, stance icons for pet modes, and a stance icon for Warriors
 - Icon size and icon/text spacing
 - Font size
-- Vertical floating animation with adjustable speed and amplitude
-- Six built-in icon animations with live preview and adjustable playback speed
+- Optional vertical motion with adjustable speed and amplitude
+- Six animated icon borders with live preview and adjustable playback speed. Golden Orbit is the default.
 - Free positioning, position lock, and position reset
 - Live preview while you change settings
 
@@ -174,8 +174,8 @@ English, Simplified Chinese, Traditional Chinese, and Russian. Russian translati
 - 未召唤/死亡显示技能图标，宠物模式显示姿态图标，战士显示防御姿态图标
 - 图标大小、图标与文字间距
 - 字体大小
-- 上下浮动动画，可调速度和幅度
-- 在动画效果页选择六种内置流光，可实时预览并调整播放速度。
+- 上下浮动可独立开关，关闭后保留速度和幅度设置。
+- 在动画效果页选择六种内置流光，默认使用金焰环绕，可实时预览并调整播放速度。
 - 自由移动位置、锁定位置、恢复默认位置
 - 调整设置时实时预览
 

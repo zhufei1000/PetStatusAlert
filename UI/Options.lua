@@ -369,7 +369,7 @@ local function SkinEditBox(editBox)
     editBox:SetMaxLetters(180)
     if not widgets then
         editBox:SetFontObject("GameFontHighlightSmall")
-        editBox:SetTextColor(0.95, 0.95, 0.95, 1)
+        editBox:SetTextColor(ColorRGBA(STYLE.text))
     end
     editBox:SetTextInsets(8, 8, 0, 0)
 end
@@ -591,7 +591,8 @@ local function CreateColorButton(parent)
 
     local hover = button:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints(swatch)
-    hover:SetColorTexture(1, 1, 1, 0.18)
+    local tint = skin and skin.rowHover or STYLE.white
+    hover:SetColorTexture(tint[1], tint[2], tint[3], 0.18)
 
     return button
 end
@@ -1313,15 +1314,18 @@ local function DrawAnimationPage(parent)
         GetAlertGlowSpeed, SetAlertGlowSpeed, function(value) return UI.ANIMATION_GLOW_SPEED_VALUE:format(FormatOneDecimal(value)) end)
 
     local motionY = -effectsBox:GetHeight() - 10
-    local motionBox = CreateSection(page, UI.ANIMATION_FLOAT, nil, motionY, 144)
-    AddSlider(motionBox, UI.ANIMATION_AMPLITUDE, UI.ANIMATION_AMPLITUDE_HINT, -45, 0, 24, 1,
+    local motionBox = CreateSection(page, UI.ANIMATION_FLOAT, nil, motionY, 180)
+    local floatCheck = CreateRuleCheck(motionBox, UI.ANIMATION_FLOAT_ENABLE, 18, -56, LAYOUT.contentWidth - 56, PSA.SetAlertFloatEnabled)
+    AddTooltip(floatCheck, UI.ANIMATION_FLOAT_ENABLE_HINT)
+    AddSlider(motionBox, UI.ANIMATION_AMPLITUDE, UI.ANIMATION_AMPLITUDE_HINT, -81, 0, 24, 1,
         GetAlertFloatAmplitude, SetAlertFloatAmplitude, function(value) return UI.ANIMATION_AMPLITUDE_VALUE:format(value) end)
-    AddSlider(motionBox, UI.ANIMATION_SPEED, UI.ANIMATION_SPEED_HINT, -91, 0.1, 3, 0.1,
+    AddSlider(motionBox, UI.ANIMATION_SPEED, UI.ANIMATION_SPEED_HINT, -127, 0.1, 3, 0.1,
         GetAlertFloatSpeed, SetAlertFloatSpeed, function(value) return UI.ANIMATION_SPEED_VALUE:format(FormatOneDecimal(value)) end)
 
     finish(-motionY + motionBox:GetHeight() + 12)
     return function()
         glowCheck:SetChecked(GetAlertGlowEnabled())
+        floatCheck:SetChecked(PSA.GetAlertFloatEnabled())
         RefreshStyle()
         RefreshPreview()
         RefreshSliders()

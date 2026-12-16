@@ -1,5 +1,11 @@
 # PetStatusAlert
 
+## 1.9.0
+
+- Choose from six animated icon borders on the Animation page. Golden Orbit is the default. Preview each style and adjust playback speed without installing QFXAddonManager.
+- Turn vertical motion on or off independently of the icon border. Turning it off centers alerts and keeps your amplitude and speed settings.
+- Floating now follows the game frame rate instead of updating 15 times per second. Changing speed mid-cycle keeps the motion continuous.
+
 ## 1.8.2
 
 - Update Retail support to 12.1.7 (Interface 120107) and keep Forever 1.60.1 (Interface 16001) supported.

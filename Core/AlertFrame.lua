@@ -345,11 +345,8 @@ local function NormalizeIconGap(value)
 end
 
 local FLOAT_PERIOD = 1.5
-local FLOAT_UPDATE_INTERVAL = 1 / 15
--- Icon flipbooks are native. Only floating still needs the position update.
-local floatElapsed = 0
-local floatUpdateElapsed = 0
-local lastFloatOffset, lastContentOffsetX
+local TWO_PI = math.pi * 2
+local floatPhase = 0
 local contentOffsetX = 0
 local floatActive = false
 local currentFloatAmplitude = DEFAULT_ALERT_FLOAT_AMPLITUDE
@@ -364,7 +361,7 @@ local currentLayoutShowsIcon = false
 local iconTexturePending = false
 local lastMessage = ""
 local lastStatusKey = nil
-local RefreshAlertVisuals, UpdateFloatingScript
+local RefreshAlertVisuals
 local petCareFrame, petCareIcon, petCareKind, petCareTexture
 local petCareEmptyCount
 local petCareDesaturated = false
@@ -600,13 +597,16 @@ local function StopAlertGlow()
     glowFrame:Hide()
 end
 
-local function ApplyFloatOffset(y)
-    if lastContentOffsetX == contentOffsetX and lastFloatOffset and math.abs(y - lastFloatOffset) < 0.05 then
-        return
-    end
-    lastContentOffsetX, lastFloatOffset = contentOffsetX, y
-    contentFrame:ClearAllPoints()
+local function ApplyFloatOffset()
+    -- Only the shared CENTER anchor moves. Leave icon, text and glow layouts intact.
+    local y = math.sin(floatPhase) * currentFloatAmplitude
     contentFrame:SetPoint("CENTER", textFrame, "CENTER", contentOffsetX, y)
+end
+
+local function OnAlertUpdate(_, elapsed)
+    -- Advance from the current phase so changing speed never jumps along the curve.
+    floatPhase = (floatPhase + elapsed * currentFloatSpeed * TWO_PI / FLOAT_PERIOD) % TWO_PI
+    ApplyFloatOffset()
 end
 
 local function LayoutAlertRow()
@@ -617,8 +617,13 @@ local function LayoutAlertRow()
     -- Keep the status icon itself at the saved anchor, even with text beside it.
     local stanceLeft = hasStance and currentLayoutShowsIcon and currentIconSize / 2 or stanceWidth / 2
     contentOffsetX = stanceWidth / 2 - stanceLeft
-    ApplyFloatOffset(lastFloatOffset or 0)
-    UpdateFloatingScript(hasAlert)
+    local active = hasAlert and PetStatusAlertDB.alertFloatEnabled and currentFloatAmplitude > 0
+    if active ~= floatActive then
+        floatActive = active
+        floatPhase = 0
+        addonFrame:SetScript("OnUpdate", active and OnAlertUpdate or nil)
+    end
+    ApplyFloatOffset()
 
     local showPosition = not PetStatusAlertDB.alertLocked and not hasAlert
     positionLabel:SetShown(showPosition)
@@ -691,37 +696,6 @@ local function RefreshAlertBoxSize()
     contentFrame:SetSize(math.max(contentWidth, 1), math.max(contentHeight, 1))
     if currentLayoutShowsIcon then glowFrame:SetSize(currentIconSize, currentIconSize) end
     LayoutAlertRow()
-end
-
-local function OnAlertUpdate(_, elapsed)
-    elapsed = tonumber(elapsed) or 0
-
-    floatElapsed = floatElapsed + elapsed
-    floatUpdateElapsed = floatUpdateElapsed + elapsed
-    if floatUpdateElapsed < FLOAT_UPDATE_INTERVAL then
-        return
-    end
-    floatUpdateElapsed = 0
-
-    local phase = ((floatElapsed * currentFloatSpeed) / FLOAT_PERIOD) * (math.pi * 2)
-    ApplyFloatOffset(math.sin(phase) * currentFloatAmplitude)
-end
-
-
-UpdateFloatingScript = function(hasAlert)
-    local active = hasAlert and currentFloatAmplitude > 0 and currentFloatSpeed > 0
-    if active == floatActive then return end
-
-    floatActive = active
-    floatUpdateElapsed = 0
-    addonFrame:SetScript("OnUpdate", active and OnAlertUpdate or nil)
-    if not active then
-        floatElapsed = 0
-        if lastFloatOffset ~= 0 then
-            lastFloatOffset = nil
-            ApplyFloatOffset(0)
-        end
-    end
 end
 
 local function StartAlertGlow()
@@ -1069,11 +1043,22 @@ local function GetAlertFontSize()
     return RefreshAlertFontSize()
 end
 
+function PSA.GetAlertFloatEnabled()
+    return InitDB().alertFloatEnabled
+end
+
+function PSA.SetAlertFloatEnabled(enabled)
+    local db = InitDB()
+    db.alertFloatEnabled = not not enabled
+    LayoutAlertRow()
+    return db.alertFloatEnabled
+end
+
 local function SetAlertFloatAmplitude(value)
     InitDB()
     currentFloatAmplitude = NormalizeFloatAmplitude(value)
     PetStatusAlertDB.alertFloatAmplitude = currentFloatAmplitude
-    RefreshAlertVisuals()
+    LayoutAlertRow()
     return currentFloatAmplitude
 end
 
@@ -1085,7 +1070,6 @@ local function SetAlertFloatSpeed(value)
     InitDB()
     currentFloatSpeed = NormalizeFloatSpeed(value)
     PetStatusAlertDB.alertFloatSpeed = currentFloatSpeed
-    RefreshAlertVisuals()
     return currentFloatSpeed
 end
 

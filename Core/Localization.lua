@@ -487,6 +487,13 @@ local SETTINGS_STRINGS = {
     RESET_ALERT_POSITION = { "Reset position", "恢复默认位置", "恢復預設位置", "Сбросить позицию" },
     ANIMATION_TAB = { "Animation", "动画效果", "動畫效果", "Анимация" },
     ANIMATION_FLOAT = { "Vertical motion", "上下浮动", "上下浮動", "Движение вверх и вниз" },
+    ANIMATION_FLOAT_ENABLE = { "Enable vertical motion", "启用上下浮动", "啟用上下浮動", "Включить покачивание" },
+    ANIMATION_FLOAT_ENABLE_HINT = {
+        "Move alert icons and text together. Turning this off keeps your amplitude and speed. An amplitude of 0 keeps alerts still.",
+        "提醒图标和文字一起浮动。关闭后保留幅度和速度设置。幅度为 0 时，提醒保持静止。",
+        "提醒圖示和文字一起浮動。關閉後保留幅度和速度設定。幅度為 0 時，提醒保持靜止。",
+        "Значки и текст покачиваются вместе. При отключении амплитуда и скорость сохраняются. При нулевой амплитуде движения нет.",
+    },
     ANIMATION_GLOW_STYLE = { "Animation style", "动画样式", "動畫樣式", "Стиль анимации" },
     GLOW_STYLE_RELOAD = { "Golden Orbit", "金焰环绕", "金焰環繞", "Золотая орбита" },
     GLOW_STYLE_SETTINGS = { "Frost Pulse", "冰蓝汇光", "冰藍匯光", "Ледяной пульс" },
