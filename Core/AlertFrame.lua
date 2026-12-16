@@ -15,13 +15,10 @@ local DEFAULT_ALERT_FLOAT_AMPLITUDE = PSA.DEFAULT_ALERT_FLOAT_AMPLITUDE or 8
 local DEFAULT_ALERT_FLOAT_SPEED = PSA.DEFAULT_ALERT_FLOAT_SPEED or 1
 local DEFAULT_ALERT_FONT_SIZE = PSA.DEFAULT_ALERT_FONT_SIZE or 28
 local DEFAULT_ALERT_GLOW_SPEED = PSA.DEFAULT_ALERT_GLOW_SPEED or 1
-local DEFAULT_ALERT_GLOW_FPS = PSA.DEFAULT_ALERT_GLOW_FPS or 20
-local DEFAULT_ALERT_GLOW_COLOR = {0.95, 0.95, 0.32, 1}
 local DEFAULT_ALERT_ICON_MODE = PSA.DEFAULT_ALERT_ICON_MODE or "both"
 local DEFAULT_ALERT_ICON_SIZE = PSA.DEFAULT_ALERT_ICON_SIZE or 48
 local DEFAULT_ALERT_ICON_GAP = PSA.DEFAULT_ALERT_ICON_GAP or 10
 local VALID_ALERT_ICON_MODES = PSA.VALID_ALERT_ICON_MODES or { text = true, icon = true, both = true }
-local ALERT_GLOW_KEY = "PetStatusAlert_Glow"
 local ALERT_ROW_GAP = 8
 local ALERT_ROW_EDGE_PADDING = 3
 local SUPPLY_BADGE_GAP = 3
@@ -30,7 +27,7 @@ local SUPPLY_NUMERIC_WIDTH = 40
 local DISPLAY_SAMPLE = "DISPLAY_SAMPLE"
 local displayPreview
 
-local LCG = LibStub and LibStub("LibCustomGlow-1.0", true)
+local Animations = PSA.Animations
 
 -------------------------------------------------
 -- 状态图标标识
@@ -349,12 +346,7 @@ end
 
 local FLOAT_PERIOD = 1.5
 local FLOAT_UPDATE_INTERVAL = 1 / 15
--- 所有像素流光共用同一个调度器，限制多个提醒同时显示时的 SetPoint 调用。
--- 主状态和附加图标分别限速，隐藏后不再更新。
-local GLOW_PIXEL_COUNT = 6
-local PIXEL_GLOW_FRAME_KEY = "_PixelGlow" .. ALERT_GLOW_KEY
-local classGlowUpdates = {}
-local animationActive = false
+-- Icon flipbooks are native. Only floating still needs the position update.
 local floatElapsed = 0
 local floatUpdateElapsed = 0
 local lastFloatOffset, lastContentOffsetX
@@ -372,7 +364,7 @@ local currentLayoutShowsIcon = false
 local iconTexturePending = false
 local lastMessage = ""
 local lastStatusKey = nil
-local RefreshAlertVisuals, UpdateFloatingScript, UpdateAlertAnimation
+local RefreshAlertVisuals, UpdateFloatingScript
 local petCareFrame, petCareIcon, petCareKind, petCareTexture
 local petCareEmptyCount
 local petCareDesaturated = false
@@ -603,48 +595,9 @@ local function ApplyContentLayout(statusKey)
     return totalW, totalH
 end
 
-local function ForgetGlowUpdate(frame)
-    local glow = frame and frame[PIXEL_GLOW_FRAME_KEY]
-    if glow then
-        classGlowUpdates[glow] = nil
-    end
-end
-
-local function GetGlowInterval(fps, accessory)
-    fps = tonumber(fps) or DEFAULT_ALERT_GLOW_FPS
-    if accessory then
-        return 1 / math.max(1, math.floor(fps * 0.75 + 0.5))
-    end
-    return 1 / math.max(1, fps)
-end
-
-function PSA.ApplyAlertGlowFPS(fps)
-    for _, state in pairs(classGlowUpdates) do
-        state.interval = GetGlowInterval(fps, state.accessory)
-    end
-end
-
--- 把库自带的每帧 OnUpdate 摘下来，交给统一的限速循环。
-local function ShareGlowUpdate(frame, accessory)
-    local glow = frame and frame[PIXEL_GLOW_FRAME_KEY]
-    local update = glow and glow.GetScript and glow:GetScript("OnUpdate")
-    if not update then return end
-    glow:SetScript("OnUpdate", nil)
-    classGlowUpdates[glow] = {
-        update = update,
-        interval = GetGlowInterval(PSA.GetAlertGlowFPS(), accessory),
-        accessory = accessory,
-        elapsed = 0,
-    }
-end
-
 local function StopAlertGlow()
-    ForgetGlowUpdate(glowFrame)
-    if LCG and LCG.PixelGlow_Stop then
-        LCG.PixelGlow_Stop(glowFrame, ALERT_GLOW_KEY)
-    end
+    Animations:SetIcon(glowFrame, false)
     glowFrame:Hide()
-    UpdateAlertAnimation()
 end
 
 local function ApplyFloatOffset(y)
@@ -735,33 +688,13 @@ local function RefreshAlertBoxSize()
     contentWidth = tonumber(contentWidth) or 0
     contentHeight = tonumber(contentHeight) or currentAlertFontSize
 
-    local boxWidth = math.min(math.max(math.ceil(contentWidth), 40), GetMaxAlertContentWidth())
-    local boxHeight = math.max(math.ceil(contentHeight), currentAlertFontSize + 6)
-
     contentFrame:SetSize(math.max(contentWidth, 1), math.max(contentHeight, 1))
-
-    -- 流光目标：有图标时只围绕图标，纯文字时围绕文字
-    if currentLayoutShowsIcon then
-        local glowSize = math.max(math.ceil(currentIconSize), 32)
-        glowFrame:SetSize(glowSize, glowSize)
-    else
-        glowFrame:SetSize(boxWidth, boxHeight)
-    end
+    if currentLayoutShowsIcon then glowFrame:SetSize(currentIconSize, currentIconSize) end
     LayoutAlertRow()
 end
 
 local function OnAlertUpdate(_, elapsed)
     elapsed = tonumber(elapsed) or 0
-    if next(classGlowUpdates) then
-        for glow, state in pairs(classGlowUpdates) do
-            state.elapsed = state.elapsed + elapsed
-            if state.elapsed >= state.interval then
-                state.update(glow, state.elapsed)
-                state.elapsed = 0
-            end
-        end
-    end
-    if not floatActive then return end
 
     floatElapsed = floatElapsed + elapsed
     floatUpdateElapsed = floatUpdateElapsed + elapsed
@@ -774,13 +707,6 @@ local function OnAlertUpdate(_, elapsed)
     ApplyFloatOffset(math.sin(phase) * currentFloatAmplitude)
 end
 
-UpdateAlertAnimation = function()
-    local hasClassGlows = next(classGlowUpdates) ~= nil
-    local active = floatActive or hasClassGlows
-    if active == animationActive then return end
-    animationActive = active
-    addonFrame:SetScript("OnUpdate", active and OnAlertUpdate or nil)
-end
 
 UpdateFloatingScript = function(hasAlert)
     local active = hasAlert and currentFloatAmplitude > 0 and currentFloatSpeed > 0
@@ -788,7 +714,7 @@ UpdateFloatingScript = function(hasAlert)
 
     floatActive = active
     floatUpdateElapsed = 0
-    UpdateAlertAnimation()
+    addonFrame:SetScript("OnUpdate", active and OnAlertUpdate or nil)
     if not active then
         floatElapsed = 0
         if lastFloatOffset ~= 0 then
@@ -798,47 +724,26 @@ UpdateFloatingScript = function(hasAlert)
     end
 end
 
-local function StartIconGlow(frame, frameLevel)
-    local length = math.max(8, math.floor(currentAlertFontSize * 0.38 + 0.5))
-    local frequency = 0.2 * RefreshAlertGlowSpeed()
-    LCG.PixelGlow_Start(frame, DEFAULT_ALERT_GLOW_COLOR, GLOW_PIXEL_COUNT, frequency, length, 2, 0, 0, false, ALERT_GLOW_KEY, frameLevel)
-end
-
 local function StartAlertGlow()
     local setting = InitDB().alertGlowEnabled
-    local enabled = setting == true or (setting == nil and (lastStatusKey == "PASSIVE" or lastStatusKey == "DEFENSIVE" or lastStatusKey == DISPLAY_SAMPLE))
-
-    StopAlertGlow()
-    if not enabled or not lastStatusKey or text:GetText() == "" or not currentLayoutShowsIcon
-        or not LCG or not LCG.PixelGlow_Start then
+    local enabled = setting == true or (setting == nil and (lastStatusKey == "PASSIVE"
+        or lastStatusKey == "DEFENSIVE" or lastStatusKey == DISPLAY_SAMPLE))
+    if not enabled or not lastStatusKey or text:GetText() == "" or not currentLayoutShowsIcon then
+        StopAlertGlow()
         return
     end
 
-    -- frameLevel 必须超过 icon 所在 contentFrame 的层级（textFrame = glowFrame+20），
-    -- 否则流光渲染在图标背面。glowFrame level=2，icon 层≈22，故用 25。
+    -- The icon is drawn 20 levels above the anchor. Keep its border above it.
+    if not glowFrame:IsShown() then
+        glowFrame:ClearAllPoints()
+        glowFrame:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    end
+    Animations:SetIcon(glowFrame, true, 25)
     glowFrame:Show()
-    -- 直接锚定到 icon 纹理上，尺寸跟随图标，位置自动对齐（浮动动画自动跟随）
-    glowFrame:ClearAllPoints()
-    glowFrame:SetPoint("CENTER", icon, "CENTER", 0, 0)
-    StartIconGlow(glowFrame, 25)
-    ShareGlowUpdate(glowFrame)
-    UpdateAlertAnimation()
 end
 
 local function RefreshAccessoryGlow(frame, active)
-    if not frame or not LCG or not LCG.PixelGlow_Start then
-        return
-    end
-    ForgetGlowUpdate(frame)
-    LCG.PixelGlow_Stop(frame, ALERT_GLOW_KEY)
-    if active and GetAlertGlowEnabled() then
-        StartIconGlow(frame)
-        -- The bundled glow library attaches its frame under this key. If a
-        -- different installed version doesn't expose it, the library keeps its
-        -- own OnUpdate and the glow still animates.
-        ShareGlowUpdate(frame, true)
-    end
-    UpdateAlertAnimation()
+    if frame then Animations:SetIcon(frame, active and GetAlertGlowEnabled()) end
 end
 
 local function CreateSupplyBadge(frame)
@@ -1127,6 +1032,17 @@ function PSA.SetPetCareAlert(kind, texture, desaturated)
     end
 end
 
+-- Style, visibility and speed changes must not rebuild the alert or restart TTS.
+function PSA.RefreshAlertGlows()
+    if lastStatusKey then
+        StartAlertGlow()
+    end
+    RefreshAccessoryGlow(petCareFrame, petCareKind)
+    RefreshAccessoryGlow(ammoFrame, ammoKind)
+    RefreshAccessoryGlow(aspectFrame, aspectSpell)
+    RefreshAccessoryGlow(autocastFrame, autocastSpell)
+end
+
 RefreshAlertVisuals = function()
     RefreshAlertFloatAmplitude()
     RefreshAlertFloatSpeed()
@@ -1135,13 +1051,7 @@ RefreshAlertVisuals = function()
     RefreshAlertFontSize()
     RefreshAlertIconSize()
     LayoutSupplyRow(true)
-    if lastStatusKey then
-        StartAlertGlow()
-    end
-    RefreshAccessoryGlow(petCareFrame, petCareKind)
-    RefreshAccessoryGlow(ammoFrame, ammoKind)
-    RefreshAccessoryGlow(aspectFrame, aspectSpell)
-    RefreshAccessoryGlow(autocastFrame, autocastSpell)
+    PSA.RefreshAlertGlows()
     if PSA.RefreshCombatTTSReminder then
         PSA.RefreshCombatTTSReminder(true)
     end
@@ -1186,7 +1096,7 @@ end
 local function SetAlertGlowEnabled(enabled)
     InitDB()
     PetStatusAlertDB.alertGlowEnabled = not not enabled
-    RefreshAlertVisuals()
+    PSA.RefreshAlertGlows()
     return PetStatusAlertDB.alertGlowEnabled
 end
 
@@ -1194,7 +1104,7 @@ local function SetAlertGlowSpeed(value)
     InitDB()
     currentGlowSpeed = NormalizeGlowSpeed(value)
     PetStatusAlertDB.alertGlowSpeed = currentGlowSpeed
-    RefreshAlertVisuals()
+    PSA.RefreshAlertGlows()
     return currentGlowSpeed
 end
 

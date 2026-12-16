@@ -16,8 +16,6 @@ local DEFAULT_ALERT_FLOAT_SPEED = 1
 local DEFAULT_ALERT_FONT_SIZE = 28
 local DEFAULT_ALERT_GLOW_ENABLED = true
 local DEFAULT_ALERT_GLOW_SPEED = 1
-local DEFAULT_ALERT_GLOW_FPS = 20
-local MIN_ALERT_GLOW_FPS, MAX_ALERT_GLOW_FPS = 10, 30
 -- 1.4.0：图标提醒模式。both=图标+文字（默认）；text=纯文字；icon=纯图标。
 local DEFAULT_ALERT_ICON_MODE = "both"
 -- 图标边长（像素），默认 48，与默认字号 28 协调。
@@ -46,12 +44,6 @@ local function Trim(value)
     value = value:gsub("^%s+", "")
     value = value:gsub("%s+$", "")
     return value
-end
-
-local function NormalizeAlertGlowFPS(value)
-    value = tonumber(value)
-    if not value or value ~= value then return nil end
-    return math.floor(math.max(MIN_ALERT_GLOW_FPS, math.min(value, MAX_ALERT_GLOW_FPS)) + 0.5)
 end
 
 local function InitDB(force)
@@ -129,14 +121,14 @@ local function InitDB(force)
         PetStatusAlertDB.alertGlowDefaultsMigrated = true
     end
 
-    -- 像素流光速度：1 = 默认速度。
+    -- 流光播放速度，1 倍为默认速度。
     PetStatusAlertDB.alertGlowSpeed = tonumber(PetStatusAlertDB.alertGlowSpeed) or DEFAULT_ALERT_GLOW_SPEED
     if PetStatusAlertDB.alertGlowSpeed < 0.2 then
         PetStatusAlertDB.alertGlowSpeed = 0.2
     elseif PetStatusAlertDB.alertGlowSpeed > 3 then
         PetStatusAlertDB.alertGlowSpeed = 3
     end
-    PetStatusAlertDB.alertGlowFPS = NormalizeAlertGlowFPS(PetStatusAlertDB.alertGlowFPS) or DEFAULT_ALERT_GLOW_FPS
+    -- Legacy alertGlowFPS is left untouched. Native flipbooks use their own timing.
 
     -- 1.4.0：图标提醒模式。默认图文模式。
     if type(PetStatusAlertDB.alertIconMode) ~= "string" or not VALID_ALERT_ICON_MODES[PetStatusAlertDB.alertIconMode] then
@@ -381,19 +373,6 @@ function PSA.SetAmmoThreshold(value)
     return threshold
 end
 
-function PSA.GetAlertGlowFPS()
-    return InitDB().alertGlowFPS
-end
-
-function PSA.SetAlertGlowFPS(value)
-    local db = InitDB()
-    local fps = NormalizeAlertGlowFPS(value) or db.alertGlowFPS
-    if fps ~= db.alertGlowFPS then
-        db.alertGlowFPS = fps
-        if PSA.ApplyAlertGlowFPS then PSA.ApplyAlertGlowFPS(fps) end
-    end
-    return fps
-end
 
 -------------------------------------------------
 -- Public database API
@@ -405,9 +384,6 @@ PSA.DEFAULT_ALERT_FLOAT_SPEED = DEFAULT_ALERT_FLOAT_SPEED
 PSA.DEFAULT_ALERT_FONT_SIZE = DEFAULT_ALERT_FONT_SIZE
 PSA.DEFAULT_ALERT_GLOW_ENABLED = DEFAULT_ALERT_GLOW_ENABLED
 PSA.DEFAULT_ALERT_GLOW_SPEED = DEFAULT_ALERT_GLOW_SPEED
-PSA.DEFAULT_ALERT_GLOW_FPS = DEFAULT_ALERT_GLOW_FPS
-PSA.MIN_ALERT_GLOW_FPS = MIN_ALERT_GLOW_FPS
-PSA.MAX_ALERT_GLOW_FPS = MAX_ALERT_GLOW_FPS
 PSA.DEFAULT_ALERT_ICON_MODE = DEFAULT_ALERT_ICON_MODE
 PSA.DEFAULT_ALERT_ICON_SIZE = DEFAULT_ALERT_ICON_SIZE
 PSA.DEFAULT_ALERT_ICON_GAP = DEFAULT_ALERT_ICON_GAP

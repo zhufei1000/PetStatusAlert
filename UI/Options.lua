@@ -458,7 +458,7 @@ local function CreateSliderRow(parent, labelText, hintText, yOffset, minValue, m
     maxText:SetPoint("TOPRIGHT", slider, "BOTTOMRIGHT", 0, -3)
 
     -- 拖动过程中只重置防抖计时器；松手或停止 0.12s 后才真正应用，
-    -- 避免每个 step 都重建告警布局并重启 LibCustomGlow 流光。
+    -- 避免每个 step 都重建告警布局。
     local pendingCommit, refreshing
 
     local function ApplyValue()
@@ -1149,12 +1149,8 @@ local function SetIconModeButtonState(button, active)
     end
 end
 
-local function CreatePositionControls(parent)
-    local title = CreateText(parent, "GameFontNormal", UI.POSITION_AND_PREVIEW, 18, STYLE.white)
-    title:SetPoint("TOPLEFT")
-
-    local previewButton = CreateButton(parent, UI.STOP_PREVIEW, 96, 26)
-    previewButton:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -28)
+local function CreatePreviewButton(parent, width)
+    local previewButton = CreateButton(parent, UI.STOP_PREVIEW, width, 26)
     local function RefreshPreviewButton()
         previewButton:SetText(PSA.IsDisplayPreviewActive() and UI.STOP_PREVIEW or UI.PREVIEW)
     end
@@ -1166,6 +1162,15 @@ local function CreatePositionControls(parent)
             statusLine:SetText(PSA.IsDisplayPreviewActive() and UI.PREVIEW_SAMPLE or UI.FOOTER)
         end
     end)
+    return previewButton, RefreshPreviewButton
+end
+
+local function CreatePositionControls(parent)
+    local title = CreateText(parent, "GameFontNormal", UI.POSITION_AND_PREVIEW, 18, STYLE.white)
+    title:SetPoint("TOPLEFT")
+
+    local previewButton, RefreshPreviewButton = CreatePreviewButton(parent, 96)
+    previewButton:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -28)
     local positionButton = CreateButton(parent, GetMoveButtonText(), 112, 26)
     positionButton:SetPoint("LEFT", previewButton, "RIGHT", 10, 0)
     AddTooltip(positionButton, isForever and UI.SUPPLY_MOVE_HINT or UI.MOVE_HINT)
@@ -1271,13 +1276,41 @@ local function DrawAnimationPage(parent)
     local AddSlider, RefreshSliders = CreatePageSliders()
 
     local effectsBox = CreateSection(page, UI.ANIMATION_GLOW_ENABLE, nil, 0, 175)
-    local glowCheck = CreateRuleCheck(effectsBox, UI.ENABLE_ALERT, 18, -49, LAYOUT.contentWidth - 76, SetAlertGlowEnabled)
+    local glowCheck = CreateRuleCheck(effectsBox, UI.ENABLE_ALERT, 18, -56, LAYOUT.contentWidth - 268, SetAlertGlowEnabled)
     AddTooltip(glowCheck, UI.ANIMATION_GLOW_ENABLE_HINT)
-    AddSlider(effectsBox, UI.ANIMATION_GLOW_SPEED, UI.ANIMATION_GLOW_SPEED_HINT, -80, 0.2, 3, 0.1,
+    local preview, RefreshPreview = CreatePreviewButton(effectsBox, 190)
+    preview:SetPoint("RIGHT", effectsBox, "TOPRIGHT", -18, -56)
+    local label = CreateText(effectsBox, "GameFontNormal", UI.ANIMATION_GLOW_STYLE, 14, STYLE.gold)
+    label:SetPoint("LEFT", effectsBox, "TOPLEFT", 18, -96)
+    local styles = PSA.GetAlertGlowStyles()
+    local picker
+    local function RefreshStyle()
+        for _, item in ipairs(styles) do
+            if item.key == PSA.GetAlertGlowStyle() then picker:SetText(item.label); return end
+        end
+    end
+    local function Pick(key)
+        PSA.SetAlertGlowStyle(key)
+        RefreshStyle()
+    end
+    if widgets then
+        picker = widgets:EditorDropdown(effectsBox, {
+            width = 190, items = function() return styles end,
+            checked = function(key) return PSA.GetAlertGlowStyle() == key end,
+            onPick = Pick,
+        })
+    else
+        -- Keep selection available without the optional settings package.
+        picker = CreateButton(effectsBox, "", 190, 24)
+        picker:SetScript("OnClick", function()
+            for i, item in ipairs(styles) do
+                if item.key == PSA.GetAlertGlowStyle() then Pick(styles[i % #styles + 1].key); return end
+            end
+        end)
+    end
+    picker:SetPoint("RIGHT", effectsBox, "TOPRIGHT", -18, -96)
+    AddSlider(effectsBox, UI.ANIMATION_GLOW_SPEED, UI.ANIMATION_GLOW_SPEED_HINT, -126, 0.2, 3, 0.1,
         GetAlertGlowSpeed, SetAlertGlowSpeed, function(value) return UI.ANIMATION_GLOW_SPEED_VALUE:format(FormatOneDecimal(value)) end)
-    AddSlider(effectsBox, UI.ANIMATION_GLOW_FPS, UI.ANIMATION_GLOW_FPS_HINT, -126,
-        PSA.MIN_ALERT_GLOW_FPS, PSA.MAX_ALERT_GLOW_FPS, 1, PSA.GetAlertGlowFPS, PSA.SetAlertGlowFPS,
-        function(value) return UI.ANIMATION_GLOW_FPS_VALUE:format(value) end)
 
     local motionY = -effectsBox:GetHeight() - 10
     local motionBox = CreateSection(page, UI.ANIMATION_FLOAT, nil, motionY, 144)
@@ -1289,6 +1322,8 @@ local function DrawAnimationPage(parent)
     finish(-motionY + motionBox:GetHeight() + 12)
     return function()
         glowCheck:SetChecked(GetAlertGlowEnabled())
+        RefreshStyle()
+        RefreshPreview()
         RefreshSliders()
     end
 end

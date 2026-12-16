@@ -11,7 +11,7 @@ No external database is required, and the addon only speaks up when something ne
 - **Warlock wrong-summon alert** with per-demon selection, Sayaad (Succubus/Incubus) sharing one rule, and Grimoire of Sacrifice support.
 - **Warrior Defensive Stance** warning for Arms and Fury on Retail, with combat-safe tracking.
 - **Forever extras**: low-ammo alerts for bows, crossbows and guns, one-click Hunter pet feeding with a no-food indicator, unhappy-pet alerts, Growl/Cower autocast checks, and a combat warning for Cheetah or Pack.
-- **Readable at a glance**: text-only, icon-only, or icon + text, with pixel glow and floating animation.
+- **Readable at a glance** — Choose text, icons, or both, with six animated icon borders and optional vertical motion.
 - **Per-class settings**: alert switches, custom text, colors and class rules, separated for Retail and Forever.
 - **Combat TTS** with adjustable speed, speak-once mode, or a 2–15 second repeat interval.
 - **4 languages**: English, Simplified Chinese, Traditional Chinese and Russian.
@@ -67,7 +67,7 @@ Arms and Fury Warriors are warned while Defensive Stance is active. The tracker 
 - Icon size and icon/text spacing
 - Font size
 - Vertical floating animation with adjustable speed and amplitude
-- Optional pixel glow with adjustable speed and refresh rate (10–30 updates per second for the main icon; accessory icons use about 75% of that rate)
+- Six built-in icon animations with live preview and adjustable playback speed
 - Free positioning, position lock, and position reset
 - Live preview while you change settings
 
@@ -119,7 +119,7 @@ English, Simplified Chinese, Traditional Chinese, and Russian. Russian translati
 - **术士召唤错误提醒**：可逐项选择会触发提醒的恶魔；萨亚德同时涵盖魅魔和夜魔；支持牺牲魔典。
 - **战士防御姿态提醒**：正式服武器/狂暴战士，战斗中也能可靠追踪。
 - **无限服专属**：弓、弩、枪械弹药不足提醒；猎人一键喂食（含无可用食物提示）、宠物不高兴、低吼/畏缩自动施放检查，以及战斗守护切换提醒。
-- **一眼看清**：纯文字、纯图标、图标 + 文字，支持像素流光和上下浮动动画。
+- 可选纯文字、纯图标或图标加文字，支持六种图标流光和上下浮动动画。
 - **按职业设置**：每个职业可单独设置提醒开关、文字、颜色和职业规则，正式服与无限服分开保存。
 - **战斗 TTS 语音**：语速可调，可选仅播一次或每 2–15 秒重复。
 - **4 种语言**：英语、简体中文、繁体中文、俄语。
@@ -175,7 +175,7 @@ English, Simplified Chinese, Traditional Chinese, and Russian. Russian translati
 - 图标大小、图标与文字间距
 - 字体大小
 - 上下浮动动画，可调速度和幅度
-- 可选像素流光，可调速度和刷新频率（主图标每秒 10–30 次，附加图标约为该值的 75%）
+- 在动画效果页选择六种内置流光，可实时预览并调整播放速度。
 - 自由移动位置、锁定位置、恢复默认位置
 - 调整设置时实时预览
 

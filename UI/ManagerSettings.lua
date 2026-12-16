@@ -245,9 +245,11 @@ local function BuildAnimation(page)
     local ui = PSA.UI
     local section = page:NewSection(ui.ANIMATION_GLOW_ENABLE)
     section:Check(ui.ENABLE_ALERT, PSA.GetAlertGlowEnabled, PSA.SetAlertGlowEnabled, ui.ANIMATION_GLOW_ENABLE_HINT)
+    section:Dropdown(ui.ANIMATION_GLOW_STYLE, PSA.GetAlertGlowStyle, PSA.SetAlertGlowStyle,
+        PSA.GetAlertGlowStyles(), nil, 180)
     AddSlider(section, "ANIMATION_GLOW_SPEED", 0.2, 3, 0.1, PSA.GetAlertGlowSpeed, PSA.SetAlertGlowSpeed)
-    AddSlider(section, "ANIMATION_GLOW_FPS", PSA.MIN_ALERT_GLOW_FPS, PSA.MAX_ALERT_GLOW_FPS, 1,
-        PSA.GetAlertGlowFPS, PSA.SetAlertGlowFPS)
+    section:ButtonRow({{text = ui.PREVIEW, onClick = PSA.PreviewDisplay},
+        {text = ui.STOP_PREVIEW, onClick = PSA.StopSettingsPreview}})
     page:AddSection(section)
     section = page:NewSection(ui.ANIMATION_FLOAT)
     AddSlider(section, "ANIMATION_AMPLITUDE", 0, 24, 1, PSA.GetAlertFloatAmplitude, PSA.SetAlertFloatAmplitude)

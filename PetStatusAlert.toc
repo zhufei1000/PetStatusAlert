@@ -9,8 +9,7 @@
 
 Core/Database.lua
 Core/Compat.lua
-Libs/LibStub/LibStub.lua
-Libs/LibCustomGlow-1.0/LibCustomGlow-1.0.lua
+Core/Animations.lua
 Core/Localization.lua
 Core/AlertFrame.lua
 Core/TTS.lua

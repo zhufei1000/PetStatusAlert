@@ -30,7 +30,17 @@ function Methods:UnregisterEvent(event)
 end
 function Methods:IsShown() return self.shown end
 function Methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
-function Methods:Show() self.shown = true end
+local function Shown(value)
+    if value.scripts.OnShow then value.scripts.OnShow(value) end
+    for _, child in ipairs(value.children) do
+        if child.shown then Shown(child) end
+    end
+end
+function Methods:Show()
+    local visible = self:IsVisible()
+    self.shown = true
+    if not visible and self:IsVisible() then Shown(self) end
+end
 local function Hidden(value)
     if value.scripts.OnHide then value.scripts.OnHide(value) end
     for _, child in ipairs(value.children) do
@@ -88,6 +98,27 @@ function Methods:SetAttribute(key, value)
     self.attributes[key] = value
 end
 function Methods:CreateTexture() self.icon = Object(self); return self.icon end
+local activeGlows = {}
+function Methods:CreateAnimationGroup()
+    local owner = self.parent.parent
+    local group = { plays = 0 }
+    function group:SetLooping(mode) self.mode = mode end
+    function group:Play()
+        assert(not self.playing, "duplicate playback")
+        self.playing, self.plays, activeGlows[owner] = true, self.plays + 1, self
+    end
+    function group:Stop() self.playing, activeGlows[owner] = false, nil end
+    function group:CreateAnimation(kind)
+        assert(kind == "FlipBook")
+        local flip = { SetOrder = noop, SetFlipBookFrameWidth = noop, SetFlipBookFrameHeight = noop }
+        function flip:SetFlipBookRows(rows) self.rows = rows end
+        function flip:SetFlipBookColumns(cols) self.cols = cols end
+        function flip:SetFlipBookFrames(frames) self.frames = frames end
+        function flip:SetDuration(seconds) self.duration = seconds end
+        return flip
+    end
+    return group
+end
 function Methods:CreateFontString() return Object(self) end
 function Methods:SetValue(value)
     self.value = value
@@ -111,7 +142,7 @@ C_SpecializationInfo = {GetSpecialization = function() return 0 end}
 local texture, textureCalls = nil, 0
 C_Spell = {GetSpellTexture = function() textureCalls = textureCalls + 1; return texture end}
 local psa = {}
-for _, file in ipairs({"Core/Database.lua", "Core/Compat.lua", "Core/Localization.lua", "Core/AlertFrame.lua"}) do
+for _, file in ipairs({"Core/Database.lua", "Core/Compat.lua", "Core/Localization.lua", "Core/Animations.lua", "Core/AlertFrame.lua"}) do
     assert(loadfile(file))("PetStatusAlert", psa)
 end
 local tickers, timers, spoken = {}, {}, {}
@@ -285,7 +316,7 @@ GetLocale = function() return "zhCN" end
 local function LoadLanguageSession(saved)
     PetStatusAlertDB = nil
     local session = {}
-    for _, path in ipairs({"Core/Database.lua", "Core/Compat.lua", "Core/Localization.lua", "Core/AlertFrame.lua",
+    for _, path in ipairs({"Core/Database.lua", "Core/Compat.lua", "Core/Localization.lua", "Core/Animations.lua", "Core/AlertFrame.lua",
         "Core/TTS.lua", "Core/PetLogic.lua", "Core/PetAutocast.lua", "Core/PetFeed.lua", "Core/WarriorLogic.lua",
         "Core/ForeverFormAlerts.lua", "Core/ForeverAspect.lua", "UI/Options.lua",
         "UI/ManagerSettings.lua", "Core/Events.lua"}) do
@@ -872,13 +903,7 @@ Test("class reset waits for confirmation and isolates class and client rules", f
     StaticPopup_Show, StaticPopupDialogs = nil, nil
 end)
 
-local activeGlows = {}
-LibStub = function()
-    return {
-        PixelGlow_Start = function(frame) activeGlows[frame] = true end,
-        PixelGlow_Stop = function(frame) activeGlows[frame] = nil end,
-    }
-end
+activeGlows = {}
 
 Test("stance glow defaults on and an updated opt-out survives reload", function()
     local session = LoadLanguageSession({alertGlowEnabled = false, alertGlowDefaultOffMigrated = true})
@@ -900,30 +925,34 @@ Test("stance glow defaults on and an updated opt-out survives reload", function(
     assert(not reloaded.GetAlertGlowEnabled() and not next(activeGlows))
 end)
 
-Test("global animation page keeps the General preview and updates both active glow rates", function()
-    local oldBuild, oldLib, oldTexture = GetBuildInfo, LibStub, C_Spell.GetSpellTexture
+Test("embedded glow selection works in all four locales and recovers unknown styles", function()
+    local first = {zhCN="金焰环绕", zhTW="金焰環繞", enUS="Golden Orbit", ruRU="Золотая орбита"}
+    for locale, golden in pairs(first) do
+        local saved = {language=locale, alertGlowStyle="missing", alertGlowFPS=18, alertGlowSpeed=1.5}
+        local session = LoadLanguageSession(saved)
+        local choices = session.GetAlertGlowStyles()
+        assert(session.GetAlertGlowStyle() == "reload" and choices[1].label == golden)
+        assert(saved.alertGlowFPS == 18 and session.GetAlertGlowSpeed() == 1.5)
+        local seen = {}
+        for _, item in ipairs(choices) do
+            assert(item.key == item.value and item.text == item.label and item.text ~= "" and item.text)
+            assert(not seen[item.label]); seen[item.label] = true
+            assert(session.SetAlertGlowStyle(item.value) == item.key)
+        end
+        assert(not session.addonFrame.scripts.OnUpdate)
+    end
+end)
+
+Test("native presets update the preview and supply icons, persist and reuse layers", function()
+    local oldBuild, oldTexture = GetBuildInfo, C_Spell.GetSpellTexture
     GetBuildInfo = function() return "1.60.1", "70938", "", 16001 end
     C_Spell.GetSpellTexture = function() return 123 end
-    local ticks = {}
-    LibStub = function()
-        return {
-            PixelGlow_Start = function(frame, _, _, _, _, _, _, _, _, key)
-                local glow = Object()
-                function glow:GetScript(script) return self.scripts[script] end
-                local index = #ticks + 1
-                ticks[index] = 0
-                glow:SetScript("OnUpdate", function() ticks[index] = ticks[index] + 1 end)
-                frame["_PixelGlow" .. key] = glow
-            end,
-            PixelGlow_Stop = function(frame, key) frame["_PixelGlow" .. key] = nil end,
-        }
-    end
     local ok, err = pcall(function()
         local session = LoadLanguageSession({language = "zhCN"})
         session.OpenOptionsFrame()
         local frame = Upvalue(session.RefreshOptionsFrameLocale, "optionsFrame")
         frame.navButtons.display.scripts.OnClick()
-        assert(not FindText(frame.currentPage, session.UI.ANIMATION_GLOW_FPS))
+        assert(not FindText(frame.currentPage, session.UI.ANIMATION_GLOW_STYLE))
         assert(not FindText(frame.currentPage, session.UI.ANIMATION_AMPLITUDE))
         frame.navButtons.classes.scripts.OnClick()
         assert(frame.navButtons.animation:IsVisible() and not frame.navButtons.display:IsShown())
@@ -932,30 +961,60 @@ Test("global animation page keeps the General preview and updates both active gl
         preview.scripts.OnClick()
         frame.navButtons.animation.scripts.OnClick()
         local page = frame.currentPage
-        assert(FindText(page, session.UI.ANIMATION_FLOAT) and FindText(page, session.UI.ANIMATION_GLOW_FPS))
-        local slider = assert(FindNode(page, function(node)
-            return node.template == "OptionsSliderTemplate" and node:GetValue() == 20
-        end))
-        assert(not FindButton(page, session.UI.PREVIEW) and session.IsDisplayPreviewActive())
+        assert(FindText(page, session.UI.ANIMATION_FLOAT) and FindText(page, session.UI.ANIMATION_GLOW_STYLE))
+        assert(FindButton(page, session.UI.STOP_PREVIEW) and session.IsDisplayPreviewActive())
+        local picker = assert(FindButton(page, session.UI.GLOW_STYLE_RELOAD))
+        local main = assert(next(activeGlows))
+        session.SetAlertFloatAmplitude(0)
         session.SetAmmoAlert("LOW_BULLETS", 9, 123)
-        local anchor = session.addonFrame
-        assert(session.IsDisplayPreviewActive() and #ticks == 2)
-        anchor.scripts.OnUpdate(anchor, 0.06)
-        assert(ticks[1] == 1 and ticks[2] == 0, "the main glow should refresh before the ammo glow at the default rate")
-        anchor.scripts.OnUpdate(anchor, 0.01)
-        assert(ticks[2] == 1)
-
-        slider:SetValue(30)
-        slider.scripts.OnMouseUp(slider)
-        assert(session.GetAlertGlowFPS() == 30 and FindText(page, "30 次/秒"))
-        anchor.scripts.OnUpdate(anchor, 0.045)
-        assert(#ticks == 2 and ticks[1] == 2 and ticks[2] == 2, "the live glows should update sooner without restarting")
+        local count, layers = 0, {}
+        for owner, group in pairs(activeGlows) do
+            count = count + 1
+            layers[owner] = owner.psaAnimation
+            assert(group.mode == "REPEAT" and group.playing)
+        end
+        assert(count == 2 and not session.addonFrame.scripts.OnUpdate)
+        local oldRefresh = session.RefreshCombatTTSReminder
+        session.RefreshCombatTTSReminder = function() error("A style change must not reset speech") end
+        local styles = session.GetAlertGlowStyles()
+        assert(#styles == 6)
+        for index, item in ipairs(styles) do
+            assert(picker:GetText() == item.label and session.GetAlertGlowStyle() == item.key)
+            for owner, layer in pairs(layers) do
+                assert(owner.psaAnimation == layer and layer.style == item.key)
+                assert(layer.texture.texture:find(item.key .. ".blp", 1, true))
+                assert(layer.flip.frames == 64 and layer.flip.cols == 8 and layer.flip.rows == 8)
+                assert(layer.group.playing and not layer.scripts.OnUpdate and not layer.mouseEnabled)
+            end
+            picker.scripts.OnClick()
+        end
+        session.RefreshCombatTTSReminder = oldRefresh
+        local fx = main.psaAnimation
+        fx.scripts.OnSizeChanged(fx, 24, 24)
+        assert(fx.texture.width == 32 and fx.texture.height == 32)
+        fx.scripts.OnSizeChanged(fx, 96, 96)
+        assert(fx.texture.width == 128 and fx.texture.height == 128)
+        main:Hide()
+        assert(not fx.group.playing)
+        main:Show()
+        assert(fx.group.playing)
+        local plays, duration = fx.group.plays, fx.flip.duration
+        session.RefreshAlertVisuals()
+        assert(fx.group.plays == plays and not session.addonFrame.scripts.OnUpdate)
+        session.SetAlertGlowSpeed(2)
+        assert(fx.flip.duration == duration / 2 and fx.group.plays == plays + 1)
+        session.SetAlertGlowEnabled(false)
+        assert(not next(activeGlows))
+        session.SetAlertGlowEnabled(true)
+        for owner, layer in pairs(layers) do assert(owner.psaAnimation == layer and layer.group.playing) end
+        session.SetAlertGlowStyle("eclipse")
+        assert(session.SetAlertGlowStyle("invalid") == "eclipse")
         session.SetAmmoAlert()
         frame.navButtons.general.scripts.OnClick()
         assert(session.IsDisplayPreviewActive())
         local stop = assert(FindButton(frame.currentPage, session.UI.STOP_PREVIEW))
         stop.scripts.OnClick()
-        assert(not session.IsDisplayPreviewActive() and not anchor.scripts.OnUpdate)
+        assert(not session.IsDisplayPreviewActive() and not session.addonFrame.scripts.OnUpdate)
 
         local manager = session.GetSettingsDefinition({})
         local general = manager.tabs[#manager.tabs]
@@ -975,25 +1034,25 @@ Test("global animation page keeps the General preview and updates both active gl
         assert(not session.IsDisplayPreviewActive())
         for _, tab in ipairs(manager.tabs) do
             if tab.key == "animation" then
-                local foundSlider = false
+                local foundChoice = false
                 tab.build({NewSection = function() return {
-                    ButtonRow = noop, Check = noop,
-                    ValueSlider = function(_, label, low, high, _, get)
-                        if label == session.UI.ANIMATION_GLOW_FPS then
-                            assert(low == 10 and high == 30 and get() == 30)
-                            foundSlider = true
-                        end
+                    ButtonRow = noop, Check = noop, ValueSlider = noop,
+                    Dropdown = function(_, label, get, set, items)
+                        assert(label == session.UI.ANIMATION_GLOW_STYLE and get() == "eclipse")
+                        assert(#items == 6 and items[3].text == session.UI.GLOW_STYLE_PRISM)
+                        set(items[3].value)
+                        foundChoice = true
                     end,
                 } end, AddSection = noop})
-                assert(foundSlider)
+                assert(foundChoice)
                 local reloaded = LoadLanguageSession(PetStatusAlertDB)
-                assert(reloaded.GetAlertGlowFPS() == 30)
+                assert(reloaded.GetAlertGlowStyle() == "prism" and reloaded.GetAlertGlowSpeed() == 2)
                 return
             end
         end
         error("QFXAddonManager is missing the Animation tab")
     end)
-    GetBuildInfo, LibStub, C_Spell.GetSpellTexture = oldBuild, oldLib, oldTexture
+    GetBuildInfo, C_Spell.GetSpellTexture = oldBuild, oldTexture
     assert(ok, err)
 end)
 
@@ -1172,7 +1231,8 @@ Test("Forever ammo warns below 100 after every combat and only updates outside c
     FlushEvents()
     assert(reads == 2 and #row.children == frameCount + 1 and #timers == timerCount)
     local alert = row.children[#row.children]
-    local _, badge, label = table.unpack(alert.children)
+    local _, badge, border, label = table.unpack(alert.children)
+    assert(border == alert.psaAnimation and not border.mouseEnabled)
     assert(alert:IsVisible() and activeGlows[alert] and alert.icon.texture == 45678)
     assert(badge:GetText() == "99" and session.currentStatusKey == nil)
     assert(alert.point[2] == row and row.parent.parent == session.addonFrame and session.addonFrame:IsShown())

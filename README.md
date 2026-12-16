@@ -11,7 +11,7 @@ On both clients, the missing-pet alert waits two seconds after you dismount to g
 
 Open `/psa` or the settings button in QFXAddonManager. Choose **Retail** or **Forever** above the navigation. **Pet Alerts** groups the supported classes with display and voice settings. The other client tab shows read-only defaults for its classes and features.
 
-Open **Animation** for the global pixel glow and vertical motion controls. The glow refresh slider ranges from 10 to 30 updates per second for the main icon (20 by default); accessory icons use about 75% of the selected rate.
+Open **Animation → Animation style** to preview Golden Orbit, Frost Pulse, Prism, Fire & Ice, Amethyst, or Jade Tide. Your selection applies to all glowing alert icons and is saved in PetStatusAlertDB. The six animations are bundled and run without QFXAddonManager. Native flipbooks replace the pixel glow refresh slider. Glow speed and vertical motion remain adjustable.
 
 Each reminder uses its own switch or threshold. Per-alert choices, custom text, colors, and the ammo threshold are preserved; former master switch values are ignored.
 

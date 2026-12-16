@@ -5,6 +5,8 @@ manual-changelog:
   filename: CHANGELOG.md
   markup-type: markdown
 ignore:
+  - Libs/LibCustomGlow-1.0
+  - Libs/LibStub
   - .agents
   - .github
   - AGENTS.md
