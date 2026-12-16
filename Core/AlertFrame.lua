@@ -597,16 +597,24 @@ local function StopAlertGlow()
     glowFrame:Hide()
 end
 
-local function ApplyFloatOffset()
-    -- Only the shared CENTER anchor moves. Leave icon, text and glow layouts intact.
-    local y = math.sin(floatPhase) * currentFloatAmplitude
+local lastFloatY, pixelsPerUnit = 0, 1
+local sin, abs, floor = math.sin, math.abs, math.floor
+local function ApplyFloatOffset(force)
+    local y = sin(floatPhase) * currentFloatAmplitude
+    -- Keep the exact sine phase. Skip subpixel changes only within the same
+    -- pixel, comparing against the last applied position so motion accumulates.
+    if not force and abs(y - lastFloatY) * pixelsPerUnit < 0.5
+        and floor(y * pixelsPerUnit + 0.5) == floor(lastFloatY * pixelsPerUnit + 0.5) then
+        return
+    end
+    lastFloatY = y
     contentFrame:SetPoint("CENTER", textFrame, "CENTER", contentOffsetX, y)
 end
 
 local function OnAlertUpdate(_, elapsed)
     -- Advance from the current phase so changing speed never jumps along the curve.
     floatPhase = (floatPhase + elapsed * currentFloatSpeed * TWO_PI / FLOAT_PERIOD) % TWO_PI
-    ApplyFloatOffset()
+    ApplyFloatOffset(false)
 end
 
 local function LayoutAlertRow()
@@ -623,7 +631,12 @@ local function LayoutAlertRow()
         floatPhase = 0
         addonFrame:SetScript("OnUpdate", active and OnAlertUpdate or nil)
     end
-    ApplyFloatOffset()
+    if active then
+        local _, height = GetPhysicalScreenSize()
+        pixelsPerUnit = height / UIParent:GetHeight()
+    end
+    -- Layout changes (including disabling motion) always apply immediately.
+    ApplyFloatOffset(true)
 
     local showPosition = not PetStatusAlertDB.alertLocked and not hasAlert
     positionLabel:SetShown(showPosition)

@@ -664,6 +664,68 @@ Test("routine pet events coalesce but a newly summoned pet can settle after the 
     end
 end)
 
+Test("idle pet batches verify one active Assist slot and wake on stance, death or loss", function()
+    for _, forever in ipairs({false, true}) do
+        local config = {forever = forever, pet = true, known = {[883] = true}}
+        local session = Session(config)
+        local reads, passive = 0, false
+        session.env.GetPetActionInfo = function(slot)
+            reads = reads + 1
+            if slot == 8 then return "PET_MODE_PASSIVE", 1, true, passive end
+            if slot == 10 then return "PET_MODE_ASSIST", 1, true, not passive end
+        end
+        assert(session.Refresh() == nil and reads == 10)
+        local spec = session.counters.spec
+        reads = 0
+        for batch = 1, 100 do
+            session.Dispatch("PET_UI_UPDATE")
+            session.Dispatch("PET_BAR_UPDATE")
+            session.Dispatch("UNIT_FLAGS", "pet")
+            assert(session.FlushEvents() == 1)
+        end
+        assert(reads == 100 and session.counters.spec == spec and not session.currentStatusKey)
+        assert(session.FlushEvents() == 0, "no polling after the last event")
+        passive = true
+        session.Event("PET_UI_UPDATE")
+        assert(session.currentStatusKey == "PASSIVE")
+        passive = false
+        session.Event("PET_BAR_UPDATE")
+        assert(not session.currentStatusKey)
+        config.dead = true
+        session.Event("UNIT_FLAGS", "pet")
+        assert(session.currentStatusKey == "PET_DEAD")
+        config.dead = false
+        session.Event("UNIT_FLAGS", "pet")
+        assert(not session.currentStatusKey)
+        config.pet = false
+        session.Event("PET_UI_UPDATE")
+        assert(session.currentStatusKey == "NO_PET")
+    end
+end)
+
+Test("mounted and ineligible pet events stay quiet until a real transition", function()
+    local config = {pet = true, active = true, mode = "PET_MODE_ASSIST", mounted = true}
+    local session = Session(config)
+    session.Event("PLAYER_ENTERING_WORLD")
+    assert(session.Event("PET_UI_UPDATE") == 0 and session.Event("UNIT_FLAGS", "pet") == 0)
+    config.mounted, config.mode = false, "PET_MODE_PASSIVE"
+    session.Event("PLAYER_MOUNT_DISPLAY_CHANGED")
+    assert(session.currentStatusKey == "PASSIVE")
+    config.spec = 254
+    session.Event("PLAYER_SPECIALIZATION_CHANGED", "player")
+    assert(not session.currentStatusKey and session.Event("PET_BAR_UPDATE") == 0)
+    config.spec = 253
+    session.Event("PLAYER_SPECIALIZATION_CHANGED", "player")
+    assert(session.currentStatusKey == "PASSIVE")
+    config.mode = "PET_MODE_ASSIST"
+    session.Event("PET_BAR_UPDATE")
+    local before = session.counters.spec
+    session.Dispatch("PET_BAR_UPDATE")
+    session.Dispatch("SPELLS_CHANGED")
+    session.Dispatch("PET_UI_UPDATE")
+    assert(session.FlushEvents() == 1 and session.counters.spec > before, "full refresh must win")
+end)
+
 Test("pet events use player filtering and retain compatibility when the client rejects unit registration", function()
     local fallback = Session({forever = true, rejectUnitEvent = "UNIT_PET", known = {[883] = true}})
     assert(fallback.addonFrame.events.UNIT_PET == true)

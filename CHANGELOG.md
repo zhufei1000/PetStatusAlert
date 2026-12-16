@@ -1,5 +1,11 @@
 # PetStatusAlert
 
+## 1.9.1
+
+- Reduce CPU while the pet is fighting. Repeated pet bar and unit flag updates now verify the single active Assist button instead of scanning all ten pet action slots, and the check stops once the pet is idle.
+- Stop rescanning the pet spellbook for autocast on every pet UI update. Only a pet bar update can change the autocast flags.
+- Skip vertical motion layout writes that do not move the alert row by a whole pixel, so high frame rates cost less without changing what you see.
+
 ## 1.9.0
 
 - Choose from six animated icon borders on the Animation page. Golden Orbit is the default. Preview each style and adjust playback speed without installing QFXAddonManager.

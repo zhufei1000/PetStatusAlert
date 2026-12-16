@@ -11,6 +11,7 @@ local InitDB = PSA.InitDB
 local RegisterNativeOptionsCategory = PSA.RegisterNativeOptionsCategory
 local StopCombatTTSReminder = PSA.StopCombatTTSReminder
 local QueueRefresh = PSA.QueueRefresh
+local QueuePetBarRefresh = PSA.QueuePetBarRefresh
 local RefreshPetStatusText = PSA.RefreshPetStatusText
 local RefreshPetCare = PSA.RefreshPetCare
 local InvalidatePetFood = PSA.InvalidatePetFood
@@ -122,9 +123,6 @@ local PET_AUTOCAST_STATE_EVENTS = {
     ZONE_CHANGED_NEW_AREA = true,
     UNIT_PET = true,
     UNIT_FLAGS = true,
-    -- PET_UI_UPDATE fires repeatedly while the pet fights; it does not change
-    -- the pet spellbook autocast flags and must not trigger a spellbook scan.
-    PET_BAR_UPDATE = true,
     SPELLS_CHANGED = true,
     LEARNED_SPELL_IN_SKILL_LINE = true,
     PLAYER_REGEN_ENABLED = true,
@@ -308,19 +306,24 @@ local CACHE_INVALIDATE_EVENTS = {
 }
 
 addonFrame:SetScript("OnEvent", function(_, event, unit, slot, spellID)
+    -- Only PET_BAR_UPDATE can change autocast. PET_UI_UPDATE can fire
+    -- repeatedly while fighting and needs no spellbook scan.
+    if event == "PET_UI_UPDATE" or event == "PET_BAR_UPDATE" then
+        if petAutocastWatch and event == "PET_BAR_UPDATE" then QueuePetAutocastRefresh() end
+        QueuePetBarRefresh()
+        return
+    end
     -- Mount and vehicle state changed; drop the cached value before any status
     -- check so the next refresh reads the real state once.
     if event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "PLAYER_CONTROL_LOST"
         or event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD"
-        or event == "UNIT_PET"
+        or (event == "UNIT_PET" and unit == "player")
         or ((event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE") and unit == "player") then
         if PSA.InvalidatePlayerMountState then PSA.InvalidatePlayerMountState() end
     end
 
-    -- Pet action buttons only change on these events; everything else can reuse
-    -- the cached stance instead of walking the ten pet action slots again.
-    if event == "UNIT_PET" or event == "PET_BAR_UPDATE" or event == "PET_UI_UPDATE"
-        or (event == "UNIT_FLAGS" and unit == "pet")
+    -- A new pet or control change also invalidates the last known stance slot.
+    if (event == "UNIT_PET" and unit == "player")
         or event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED"
         or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         if PSA.InvalidatePetMode then PSA.InvalidatePetMode() end
@@ -462,6 +465,10 @@ addonFrame:SetScript("OnEvent", function(_, event, unit, slot, spellID)
         return
     end
     if not hasClassAlerts then return end
+    if event == "UNIT_FLAGS" then
+        QueuePetBarRefresh()
+        return
+    end
 
     if playerClass ~= "WARRIOR" and (event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "PLAYER_ENTERING_WORLD") then
         PSA.UpdatePetDismountGrace(event == "PLAYER_ENTERING_WORLD")

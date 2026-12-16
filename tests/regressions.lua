@@ -135,6 +135,8 @@ CreateFrame = function(_, _, parent, template)
     return frame
 end
 UIParent = Object()
+UIParent:SetHeight(1080)
+GetPhysicalScreenSize = function() return 1920, 1080 end
 STANDARD_TEXT_FONT = "font"
 GetLocale = function() return "enUS" end
 UnitClass = function() return "Hunter", "HUNTER" end
@@ -905,6 +907,19 @@ end)
 
 activeGlows = {}
 
+Test("clearing a pet warning stops motion, glow and speech until the next warning", function()
+    local session = LoadLanguageSession({language = "zhCN", combatTTSEnabled = true})
+    local anchor = session.addonFrame
+    inCombat = true
+    for cycle = 1, 2 do
+        session.ShowStatus("PASSIVE")
+        assert(anchor.scripts.OnUpdate and next(activeGlows) and ActiveTickers() == 1)
+        session.HideStatus()
+        assert(not anchor.scripts.OnUpdate and not next(activeGlows) and ActiveTickers() == 0)
+    end
+    inCombat = false
+end)
+
 Test("stance glow defaults on and an updated opt-out survives reload", function()
     local session = LoadLanguageSession({alertGlowEnabled = false, alertGlowDefaultOffMigrated = true})
     session.ShowStatus("PASSIVE")
@@ -936,7 +951,8 @@ Test("floating follows every frame and speed changes preserve the current phase"
         for frame = 1, fps * 2 do
             anchor.scripts.OnUpdate(anchor, 1 / fps)
             local expected = 8 * math.sin(2 * math.pi * frame / fps / 1.5)
-            assert(content.point[4] == x and math.abs(content.point[5] - expected) < 1e-8)
+            assert(content.point[4] == x and math.abs(content.point[5] - expected) < 0.5)
+            assert(math.floor(content.point[5] + 0.5) == math.floor(expected + 0.5))
         end
         session.HideStatus()
         assert(content.point[5] == 0 and not anchor.scripts.OnUpdate)
@@ -948,7 +964,9 @@ Test("floating follows every frame and speed changes preserve the current phase"
     session.SetAlertFloatSpeed(2)
     assert(content.point[5] == y)
     anchor.scripts.OnUpdate(anchor, 1 / 120)
-    assert(math.abs(content.point[5] - 8 * math.sin(2 * math.pi * (0.25 + 2 / 120) / 1.5)) < 1e-8)
+    assert(content.point[5] == y, "a subpixel step should not reanchor the row")
+    anchor.scripts.OnUpdate(anchor, 2 / 120)
+    assert(math.abs(content.point[5] - 8 * math.sin(2 * math.pi * (0.25 + 6 / 120) / 1.5)) < 1e-8)
     session.SetAlertFloatEnabled(false)
     assert(content.point[5] == 0 and not anchor.scripts.OnUpdate and anchor:IsShown())
     session.SetAlertFloatAmplitude(12)
@@ -962,6 +980,29 @@ Test("floating follows every frame and speed changes preserve the current phase"
     session.SetAlertFloatEnabled(true)
     assert(session.GetAlertFloatAmplitude() == 0 and not anchor.scripts.OnUpdate)
     session.HideStatus()
+end)
+
+Test("floating skips redundant layout at high FPS without changing the visible pixel", function()
+    local session = LoadLanguageSession({language = "zhCN", alertFloatAmplitude = 18})
+    local anchor, content = session.addonFrame, session.alertText.parent
+    for _, scale in ipairs({1, 0.9, 1.5}) do
+        UIParent:SetHeight(1080 / scale)
+        session.ShowStatus("PASSIVE")
+        local writes = 0
+        for frame = 1, 180 do
+            local before = content.point
+            anchor.scripts.OnUpdate(anchor, 1 / 120)
+            if content.point ~= before then writes = writes + 1 end
+            local expected = 18 * math.sin(2 * math.pi * frame / 180) * scale
+            local actual = content.point[5] * scale
+            assert(math.abs(actual - expected) < 0.5)
+            assert(math.floor(actual + 0.5) == math.floor(expected + 0.5))
+        end
+        assert(writes < 180 and writes > 0)
+        session.HideStatus()
+        assert(content.point[5] == 0 and not anchor.scripts.OnUpdate)
+    end
+    UIParent:SetHeight(1080)
 end)
 
 Test("embedded glow selection works in all four locales and recovers unknown styles", function()

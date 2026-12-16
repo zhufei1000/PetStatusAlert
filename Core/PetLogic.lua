@@ -41,6 +41,7 @@ local supportsPetStatusCache = {
 -- that is still loading cannot disable pet alerts until the next reload.
 local knownSpellCache = {}
 local petModeValid, petModeValue
+local assistSlot, assistName
 
 local function ClearPetStatusCaches()
     grimoireOfSacrificeCache.specId = 0
@@ -54,6 +55,7 @@ local function ClearPetStatusCaches()
 
     knownSpellCache = {}
     petModeValid = false
+    assistSlot, assistName = nil, nil
 end
 
 -------------------------------------------------
@@ -332,7 +334,7 @@ local function PickPetMode()
             end
             if mode ~= nil then
                 if isActive then
-                    return mode
+                    return mode, i, name
                 end
                 pendingCount = (pendingCount or 0) + 1
                 if pendingMode == nil then
@@ -364,7 +366,13 @@ local function GetPetMode()
     -- The pet action bar is refreshed from Blizzard code paths, but a client
     -- build without the expected returns must not abort the whole alert
     -- refresh, so a failed scan falls back to the unknown state.
-    local ok, mode = pcall(PickPetMode)
+    local ok, mode, slot, name = pcall(PickPetMode)
+    -- A single inactive button can identify a stance on some clients, but
+    -- only a positively active slot can confirm it on a subsequent update.
+    assistSlot, assistName = nil, nil
+    if ok and slot and PSA.IsNormalPetMode(mode) then
+        assistSlot, assistName = slot, name
+    end
     if ok and mode ~= nil then
         petModeValid, petModeValue = true, mode
         return mode
@@ -382,6 +390,7 @@ end
 -- every status refresh triggered by bag or happiness events.
 function PSA.InvalidatePetMode()
     petModeValid = false
+    assistSlot, assistName = nil, nil
 end
 
 local function GetPetModeStatusKey(mode)
@@ -470,7 +479,7 @@ local queuedRefreshTimers = {}
 -- bucket instead of allocating a closure for every pet event.
 local queuedRefreshCallbacks = {}
 
-local function QueueRefresh(delaySeconds)
+local function QueueRefresh(delaySeconds, refresh)
     delaySeconds = tonumber(delaySeconds) or 0.05
     if delaySeconds < 0 then
         delaySeconds = 0
@@ -480,16 +489,19 @@ local function QueueRefresh(delaySeconds)
     -- and the formatted string was pure garbage on the hot path.
     local key = math.floor(delaySeconds * 100 + 0.5)
     if queuedRefreshTimers[key] then
+        -- A world, configuration or pet change takes priority over a bar update.
+        if not refresh then queuedRefreshTimers[key] = RefreshPetStatusText end
         return
     end
-    queuedRefreshTimers[key] = true
+    queuedRefreshTimers[key] = refresh or RefreshPetStatusText
 
     if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
         local callback = queuedRefreshCallbacks[key]
         if not callback then
             callback = function()
+                local run = queuedRefreshTimers[key]
                 queuedRefreshTimers[key] = nil
-                RefreshPetStatusText()
+                run()
             end
             queuedRefreshCallbacks[key] = callback
         end
@@ -498,6 +510,40 @@ local function QueueRefresh(delaySeconds)
         queuedRefreshTimers[key] = nil
         RefreshPetStatusText()
     end
+end
+
+local function StillAssisting()
+    -- The pet may have died or vanished even if the stance button is stale.
+    -- Warlocks also need their summoned family checked independently.
+    if not assistSlot or PSA.currentStatusKey or supportsPetStatusCache.classFile == "WARLOCK"
+        or not mountStateValid or mountedOrInVehicle or not UnitExists or not UnitIsDeadOrGhost then
+        return false
+    end
+    local exists = UnitExists("pet")
+    if not PSA.IsAccessibleValue(exists) or not exists then return false end
+    local dead = UnitIsDeadOrGhost("pet")
+    if not PSA.IsAccessibleValue(dead) or dead then return false end
+    local ok, name, active = pcall(ReadPetActionSlot, assistSlot)
+    return ok and active and name == assistName
+end
+
+local function RefreshPetBar()
+    if StillAssisting() then
+        petModeValid, petModeValue = true, "ASSIST"
+        return
+    end
+    RefreshPetStatusText()
+end
+
+function PSA.QueuePetBarRefresh()
+    petModeValid = false
+    -- Mount, vehicle, specialization and spellbook events wake the full check.
+    if not PSA.currentStatusKey then
+        if mountStateValid and mountedOrInVehicle then return end
+        if supportsPetStatusCache.valid and not supportsPetStatusCache.value
+            and (isForever or supportsPetStatusCache.specId > 0) then return end
+    end
+    QueueRefresh(0.08, RefreshPetBar)
 end
 
 
