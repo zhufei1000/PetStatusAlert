@@ -1,5 +1,9 @@
 # PetStatusAlert
 
+## 1.9.2
+
+- Update QFXWidgets to reduce work when refreshing individual settings pages and prevent duplicate refresh callbacks after rebuilding tabs.
+
 ## 1.9.1
 
 - Reduce CPU while the pet is fighting. Repeated pet bar and unit flag updates now verify the single active Assist button instead of scanning all ten pet action slots, and the check stops once the pet is idle.
