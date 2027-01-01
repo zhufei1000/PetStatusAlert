@@ -90,6 +90,7 @@ function Methods:GetStringWidth() return #self.text * 12 end
 Methods.GetUnboundedStringWidth = Methods.GetStringWidth
 function Methods:GetStringHeight() return 28 end
 function Methods:SetTexture(value) self.texture = value end
+function Methods:SetBlendMode(value) self.blendMode = value end
 function Methods:SetAtlas(value) self.texture = value end
 function Methods:SetDesaturated(value) self.desaturated = value end
 function Methods:RegisterForClicks(...) self.clicks = {...} end
@@ -1068,6 +1069,10 @@ Test("native presets update the preview and supply icons, persist and reuse laye
             for owner, layer in pairs(layers) do
                 assert(owner.psaAnimation == layer and layer.style == item.key)
                 assert(layer.texture.texture:find(item.key .. ".blp", 1, true))
+                assert(layer.texture.blendMode == "ADD")
+                if item.key == "reload" then
+                    assert(layer.flip.duration == 0.96 / session.GetAlertGlowSpeed())
+                end
                 assert(layer.flip.frames == 64 and layer.flip.cols == 8 and layer.flip.rows == 8)
                 assert(layer.group.playing and not layer.scripts.OnUpdate and not layer.mouseEnabled)
             end

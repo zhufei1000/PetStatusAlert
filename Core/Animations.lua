@@ -4,7 +4,8 @@ local Animations = {}
 PSA.Animations = Animations
 local path = "Interface\\AddOns\\" .. addon .. "\\Media\\Animations\\"
 local durations = {
-    reload = 1.92, settings = 2.56, prism = 2.56,
+    -- The two opposing sparks swap places in half an orbit.
+    reload = 1.92 / 2, settings = 2.56, prism = 2.56,
     eclipse = 1.92, amethyst = 3.84, tide = 2.56,
 }
 local order = { "reload", "settings", "prism", "eclipse", "amethyst", "tide" }
@@ -46,6 +47,7 @@ local function CreateLayer(owner, offset)
     layer:SetFrameLevel(owner:GetFrameLevel() + offset)
     layer:SetAllPoints(owner)
     local tex = layer:CreateTexture(nil, "OVERLAY")
+    tex:SetBlendMode("ADD")
     tex:SetPoint("CENTER", layer, "CENTER")
     if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
     if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end

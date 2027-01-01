@@ -1,5 +1,9 @@
 # PetStatusAlert
 
+## 1.9.3
+
+- Refresh all six animated icon borders and use additive blending for their glow. Golden Orbit now loops every half turn as the two sparks trade places. Your selected style and speed are preserved.
+
 ## 1.9.2
 
 - Update QFXWidgets to reduce work when refreshing individual settings pages and prevent duplicate refresh callbacks after rebuilding tabs.
